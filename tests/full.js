@@ -2,7 +2,7 @@
 const {open}=require('./play.js');const[,,name,auto,seed,mob]=process.argv;
 (async()=>{const g=await open(mob?{viewport:mob==='land'?{width:780,height:360}:{width:390,height:780},hasTouch:true,isMobile:true}:{viewport:{width:660,height:400}});const{p}=g;const shots={};
 await g.shot(name+'-home');await p.evaluate(([a,s])=>{G.debug.fast=true;G.debug.auto=a;G.debug.seed=s;G.debug.speed=8;G.debug.lock=true},[+auto,+seed]);const c0=await p.evaluate(()=>G.debug.W.coins);await p.click('#play');
-const t0=Date.now();let done=false;while(Date.now()-t0<140000&&!done){const s=await p.evaluate(()=>{const s=G.debug.state();return{mode:s.mode,k:s.S&&s.S.kind,t:s.S&&s.S.t,h:document.querySelector('#ui h2')?.textContent,ui:!!document.querySelector('#ui').innerHTML,ids:[...document.querySelectorAll('#ui button')].map(b=>b.id)}});
+const t0=Date.now();let done=false;while(Date.now()-t0<(+process.env.MAX||140000)&&!done){const s=await p.evaluate(()=>{const s=G.debug.state();return{mode:s.mode,k:s.S&&s.S.kind,t:s.S&&s.S.t,h:document.querySelector('#ui h2')?.textContent,ui:!!document.querySelector('#ui').innerHTML,ids:[...document.querySelectorAll('#ui button')].map(b=>b.id)}});
  const once=async k=>{if(!shots[k]){shots[k]=1;if(!process.env.NOSHOT)await g.shot(name+'-'+k);console.log(name,k,s.h||'')}};
  if(s.ids.includes('ag')){await p.waitForTimeout(900);await once('end');done=true;break}
  if(s.ids.includes('vd')){await once('vote');await p.click(process.env.SPLIT?'#vd':'#vp')}

@@ -26,10 +26,8 @@ const say = (t, ms = 900, cls = '') => { const e = $('say'); e.textContent = t; 
 const mkLobby = () => { lobby = new G.Lobby(st); view = S = null; };
 const touch = matchMedia('(pointer:coarse)').matches; let usedTouch = touch;
 
-// ---- Retratos: feitos um por fotograma, para nunca prender o ecrã ----
-const queue = [], done = {}; let pid = 0;
-const pf = (look, cls = '') => { const k = [look.sp, look.a, look.b, look.c, look.hat, look.hc].join(); if (done[k]) return `<img class="pf ${cls}" src="${done[k]}" alt="">`; const id = 'pf' + ++pid; queue.push({ id, k, look }); return `<img class="pf ${cls}" id="${id}" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">`; };
-const paint = () => { let made = false; while (queue.length && !made) { const q = queue.shift(), e = $(q.id); if (!e) continue; if (!done[q.k]) { try { done[q.k] = G.portrait(st.r, q.look, 168); } catch { done[q.k] = e.src; } made = true; } e.src = done[q.k]; } };
+// ---- Retratos ----
+const pf = (look, cls = '') => `<img class="pf ${cls}" style="${G.pic(look)}" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">`;
 
 // ---- Menu ----
 const nextSkin = () => G.SKINS.filter(s => !owns(s)).sort((a, b) => W[b.need[0]] / b.need[1] - W[a.need[0]] / a.need[1])[0];
@@ -247,7 +245,7 @@ const read = () => { let mx = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft ||
 // ---- Ciclo: simulação a 60 passos por segundo, desenho à taxa do ecrã ----
 let last = performance.now(), fn = 0, ft = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last; last = now; const dt = Math.min(0.1, Math.max(0, raw / 1000)); if (!document.hidden && !paused) st.quality(raw); paint(); if (O.fps) { fn++; ft += raw; if (ft > 500) { $('fps').textContent = Math.round(fn * 1000 / ft) + ' FPS'; $('fps').hidden = false; fn = ft = 0; } }
+  requestAnimationFrame(frame); const raw = now - last; last = now; const dt = Math.min(0.1, Math.max(0, raw / 1000)); if (!document.hidden && !paused) st.quality(raw); if (O.fps) { fn++; ft += raw; if (ft > 500) { $('fps').textContent = Math.round(fn * 1000 / ft) + ' FPS'; $('fps').hidden = false; fn = ft = 0; } }
   if (lobby) { lobby.update(dt); G.snd.mood(0.05, 'lobby'); }
   else if (S && view && !paused) {
     slow = Math.max(0, slow - dt); if (hold > 0) hold -= dt; else if (mode === 'play' || mode === 'after') { acc += dt * (slow > 0 ? 0.4 : 1) * (mode === 'play' ? speed * (G.debug.speed || 1) : 1); let n = 0; while (acc >= 1 / 60) { acc -= 1 / 60; if (++n > 60) { acc = 0; break; } S.step(1 / 60, mode === 'play' && inGame() ? { 0: read() } : {}); hitQ = false; events(); if (mode === 'play' && S.done) { ended(); break; } } }
@@ -256,7 +254,15 @@ function frame(now) {
   st.draw(dt); if (S && S.up === 'star' && !S.shown) S.shown = performance.now();
 }
 Object.assign(G.debug, { state: () => ({ mode, m, S, W, st, speed, lobby }), W, home, skip, test: (k, solo, sk) => { Object.assign(T, { k, solo, skin: sk || null }); runTest(); }, T });
-let started = false; const start = d => { if (started) return; started = true; if (W.pending) { if (d && d.mid) W.coins += C.entry; W.pending = false; save(); } home(); requestAnimationFrame(frame); G.snd.load(); };
+// ---- Arranque: tudo o que é pesado faz-se aqui, atrás da barra, aos bocados. Depois disso nada compila a meio do jogo ----
+const cover = $('cover'), breathe = () => new Promise(r => setTimeout(r, 0));
+async function warm() {
+  const kinds = ['lobby', ...ORDER], total = G.SPECIES.length + kinds.length * 3 + 2; let n = 0; const step = async (w = 1) => { n += w; $('load').style.transform = `scaleX(${Math.min(1, n / total)})`; await breathe(); };
+  const im = new Image(); im.src = 'img/retratos.webp'; const pic = im.decode().catch(() => {}); for (const k of G.SPECIES) { G.species(k); await step(); } for (const k of ['wood', 'iron', 'steel', 'paint', 'cloth']) { G.gfx.tex[k]; await breathe(); } await step();
+  const ps = [skin(), ...Array.from({ length: 19 }, (_, i) => G.botSkin(i))].map((look, id) => ({ id, look, name: 'A', bot: true, skill: 0.5, pos: [] }));
+  for (const k of [...ORDER, 'lobby']) { let R = null; if (k === 'lobby') mkLobby(), lobby.hero(skin()); else { R = new G.ROUNDS[k](ps.slice(0, IN[k]), 1, G.rng(1)); view = new G.RoundView(st, R, ps); } await step(); if (R) await st.compiled(); await step(); for (let i = 0; i < 3; i++) { if (R) view.update(0, 0.016, R.cs[0], false); else lobby.update(0.016); for (const l of st.lights) l.shadow.needsUpdate = true; st.draw(0.016); await breathe(); } await step(); } view = null; await Promise.race([pic, wait(1500)]); await step();
+}
+let started = false; const start = d => { if (started) return; started = true; if (W.pending) { if (d && d.mid) W.coins += C.entry; W.pending = false; save(); } warm().catch(() => {}).then(() => { home(); last = performance.now(); requestAnimationFrame(frame); requestAnimationFrame(() => { cover.classList.add('go'); setTimeout(() => cover.remove(), 400); }); G.snd.load(); }); };
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ mid: W.pending }));
 Promise.race([document.fonts ? document.fonts.load('800 40px Archivo').catch(() => {}) : 0, wait(1800)]).then(() => { if (hot && hot.ready) { hot.ready(start); setTimeout(() => start(hot.data), 1500); } else start(hot && hot.data); });
 }
