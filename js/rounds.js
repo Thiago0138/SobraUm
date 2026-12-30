@@ -1,74 +1,19 @@
-// As sete provas. Cada uma é uma simulação pura: step(dt, inputs) e, no fim, ranking (do melhor para o pior).
+// Corridas, reflexos, bomba e prensa (as outras provas estão em modes.js). Cada uma é uma simulação pura: step(dt, inputs) e, no fim, ranking (do melhor para o pior).
 {
 const { clamp, gauss, mod, body, keep, move, separate, knock, PHYS } = G;
 const NONE = {}, TAU = Math.PI * 2;
 const rankBy = (cs, f) => cs.slice().sort((a, b) => f(a) - f(b)).map(c => c.id);
 const angle = a => mod(a + Math.PI, TAU) - Math.PI;
 // Empurrão em frente: curto, com espera, e só apanha quem estiver mesmo à frente
-const shove = (c, cs, pow, cd = 1) => {
+const shove = (c, cs, pow, cd = 1, fn) => {
   c.cd = cd; c.cdMax = cd; c.push = 0.28; c.shove = true; const fx = Math.sin(c.face), fz = -Math.cos(c.face); c.vx += fx * 2.5; c.vz += fz * 2.5; let n = 0;
-  for (const o of cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.75 && (dx * fx + dz * fz) / (d || 1) > 0.45 && knock(o, fx * pow, 2.6, fz * pow, 0.32)) n++; }
+  for (const o of cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.75 && (dx * fx + dz * fz) / (d || 1) > 0.45 && knock(o, fx * pow, 2.6, fz * pow, 0.32)) { n++; if (fn) fn(o); } }
   return n;
 };
 const ringStart = (o, R) => o.map((p, i) => { const k = Math.PI / 2 + i * TAU / o.length, c = body(p, Math.cos(k) * R, Math.sin(k) * R); c.face = c.pf = Math.atan2(-c.x, c.z); return c; });
 const meFirst = (ps, r) => { const o = G.shuffle(ps, r), h = o.findIndex(p => !p.bot); if (h > 0) [o[h], o[0]] = [o[0], o[h]]; return o; };
 
-// 1. Dentro da luz ------------------------------------------------------------
-// Às escuras a corda gasta-se. Só a luz a segura, e a luz foge, encolhe e apaga-se.
-class Light {
-  constructor(ps, q, r) {
-    this.kind = 'light'; this.q = q; this.r = r; this.t = 0; this.done = false; this.R = 12.5; this.fell = [];
-    this.cs = ringStart(meFirst(ps, r), 7.2);
-    for (const c of this.cs) { c.w = 1; c.ai = { th: 0, ox: 0, oz: 0, at: r() * 0.4, seen: [] }; }
-    this.L = [{ x: 0, z: 0, tx: 0, tz: 0, r: 5.6, on: 1, v: 0, w: 1.5 }, { x: 0, z: 0, tx: 0, tz: 0, r: 0, on: 0, v: 0, w: 0 }];
-    for (const l of this.L) { l.px = l.x; l.pz = l.z; l.pr = l.r; } this.hist = []; this.dark = 0; this.nextDark = 15 + r() * 3; this.split = false; this.floor = (x, z) => Math.hypot(x, z) <= this.R + 1 ? 0 : -999;
-  }
-  size() { return Math.max(1.55, 5.6 - this.t * 0.082); }
-  spot(from, min, max) { const r = this.r; for (let i = 0; i < 30; i++) { const a = r() * TAU, d = Math.sqrt(r()) * (this.R - 2.4), x = Math.cos(a) * d, z = Math.sin(a) * d, k = Math.hypot(x - from.x, z - from.z); if (k >= min && k <= max) return [x, z]; } return [-from.x * 0.6, -from.z * 0.6]; }
-  lit(c) { return this.L.some(l => l.on > 0.5 && Math.hypot(c.x - l.x, c.z - l.z) < l.r); }
-  think(c, dt) {
-    const a = c.ai, s = c.p.skill, r = this.r, e = 1 - s; a.th -= dt;
-    const old = this.hist[Math.max(0, this.hist.length - 1 - Math.floor((0.1 + 0.42 * e) * 60))]; if (!old) return NONE;
-    if (a.th <= 0) { a.th = 0.5 + r() * 0.9; const k = 0.25 + 0.5 * e; a.ox = gauss(r) * k; a.oz = gauss(r) * k; a.lazy = r() < 0.05 + 0.13 * e ? 0.35 + r() * 0.4 : 0; }
-    a.lazy = Math.max(0, (a.lazy || 0) - dt); if (a.lazy) return NONE;
-    let b = null, bd = 1e9; for (const l of old) if (l.on > (s > 0.45 ? 0.05 : 0.3)) { const n = this.cs.reduce((k, o) => k + (!o.out && o !== c && Math.hypot(o.x - l.x, o.z - l.z) < l.r ? 1 : 0), 0), d = Math.hypot(l.x - c.x, l.z - c.z) + Math.max(0, n - l.r * l.r * 2.2) * 0.9 * s; if (d < bd) { bd = d; b = l; } }
-    if (!b) return { mx: -c.x * 0.08, mz: -c.z * 0.08 };
-    const lead = 0.35 * s, k = b.r * 0.45; let gx = b.x + b.vx * lead + a.ox * k, gz = b.z + b.vz * lead + a.oz * k, hit = false;
-    let mx = (gx - c.x) * 1.7, mz = (gz - c.z) * 1.7;
-    if (c.cd <= 0) for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.5 && Math.abs(angle(Math.atan2(dx, -dz) - c.face)) < 0.7 && r() < 0.012 + 0.03 * s + (b.r < 3 ? 0.03 : 0)) { hit = true; break; } }
-    return { mx: clamp(mx, -1, 1), mz: clamp(mz, -1, 1), hit };
-  }
-  step(dt, inputs) {
-    this.t += dt; const r = this.r, R = this.size();
-    for (const l of this.L) { l.px = l.x; l.pz = l.z; l.pr = l.r; }
-    if (!this.done) {
-      if (!this.split && this.t > 24) { this.split = true; const l = this.L[1]; l.x = l.px = this.L[0].x; l.z = l.pz = this.L[0].z; l.on = 1; l.r = R * 0.8; l.w = 0; }
-      if (this.dark > 0) { this.dark -= dt; if (this.dark <= 0) this.nextDark = this.t + 7 + r() * 4; }
-      else if (this.t > this.nextDark) { this.dark = 1.5; this.blackout = true; for (const l of this.L) if (l.on) { [l.x, l.z] = this.spot(l, 6, 13); l.px = l.x; l.pz = l.z; l.tx = l.x; l.tz = l.z; l.w = 1.2; l.v = 0; } }
-      this.L.forEach((l, i) => {
-        if (i && !this.split) return; l.on = this.dark > 0 ? (this.dark > 0.75 ? 0 : 0.22) : Math.min(1, Math.max(l.on, 0.3) + dt * 6); // antes de acender vê-se um brilho fraco
-        l.r += ((this.split ? R * 0.8 : R) - l.r) * Math.min(1, dt * 1.5); if (this.dark > 0) { l.vx = l.vz = 0; return; }
-        l.w -= dt; const dx = l.tx - l.x, dz = l.tz - l.z, d = Math.hypot(dx, dz), vm = Math.min(6.3, 2.9 + this.t * 0.055);
-        if (l.w <= 0 && d < 0.4) { [l.tx, l.tz] = this.spot(l, 3, 11); l.w = r() < 0.35 ? 0 : 0.3 + r() * 0.8; if (r() < 0.25) l.fake = 0.35 + r() * 0.4; }
-        if (l.fake > 0) { l.fake -= dt; if (l.fake <= 0) [l.tx, l.tz] = this.spot(l, 3, 9); } // muda de ideias a meio
-        const want = l.w > 0 && d < 0.4 ? 0 : Math.min(vm, d * 3); l.v += clamp(want - l.v, -14 * dt, 9 * dt); l.vx = d > 0.01 ? dx / d * l.v : 0; l.vz = d > 0.01 ? dz / d * l.v : 0; l.x += l.vx * dt; l.z += l.vz * dt;
-      });
-    }
-    this.hist.push(this.L.map(l => ({ x: l.x, z: l.z, r: l.r, on: l.on, vx: l.vx || 0, vz: l.vz || 0 }))); if (this.hist.length > 60) this.hist.shift();
-    const drain = 1 / Math.max(3.6, 7.5 - this.t * 0.055);
-    for (const c of this.cs) {
-      keep(c); if (c.out) { move(c, NONE, dt, this.floor); continue; }
-      const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE; move(c, inp, dt, this.floor, 0, 0, false); const d = Math.hypot(c.x, c.z); if (d > this.R) { c.x *= this.R / d; c.z *= this.R / d; }
-      if (this.done) continue; if (inp.hit && c.cd <= 0 && c.stun <= 0) shove(c, this.cs, 6.4);
-      c.lit = this.lit(c); if (this.t > 1.5) c.w = clamp(c.w + (c.lit ? 0.055 : -drain) * dt, 0, 1);
-      if (c.w <= 0) { c.out = c.dead = true; this.fell.push(c.id); if (this.cs.length - this.fell.length <= this.q) break; }
-    }
-    separate(this.cs);
-    if (!this.done && (this.cs.length - this.fell.length <= this.q || this.t > 90)) { this.done = true; const live = this.cs.filter(c => !c.out).sort((a, b) => b.w - a.w); live.slice(this.q).forEach(c => c.out = c.dead = true); live.slice(0, this.q).forEach(c => c.happy = true); this.ranking = live.map(c => c.id).concat(this.fell.slice().reverse()); }
-  }
-}
-
-// 2. A estrela (reflexos) ---------------------------------------------------
+// 1. A estrela (reflexos) ---------------------------------------------------
 class Star {
   constructor(ps, q, r) {
     this.kind = 'star'; this.q = q; this.r = r; this.t = 0; this.done = false; this.tries = 3; this.n = -1; this.up = null; this.upT = 0; this.wait = 1.2;
@@ -112,7 +57,7 @@ class Star {
   end() { this.done = true; this.open = false; this.cs.forEach(c => c.tie = this.r()); this.ranking = rankBy(this.cs, c => c.res.reduce((a, b) => a + b, 0) + c.tie * 0.5); this.ranking.forEach((id, i) => { const c = this.cs.find(c => c.id === id); if (i >= this.q) { c.drop = true; c.out = true; } else c.happy = true; }); }
 }
 
-// 3. Bomba às costas -------------------------------------------------------------
+// 2. Bomba às costas -------------------------------------------------------------
 // Quem tem a bomba quando ela rebenta, sai. Passa-se com um toque.
 class Bomb {
   constructor(ps, q, r) {
@@ -163,35 +108,7 @@ class Bomb {
   finish() { this.done = true; this.bombs = []; const live = this.cs.filter(c => !c.out); live.forEach(c => { c.happy = true; c.bomb = false; }); this.ranking = rankBy(live, c => c.held).concat(this.fell.slice().reverse()); }
 }
 
-// 4. Travar na borda ----------------------------------------------------------
-class Brake {
-  constructor(ps, q, r) {
-    this.kind = 'brake'; this.q = q; this.r = r; this.t = 0; this.done = false; this.tries = 3; this.n = -1; this.dec = 13; this.speeds = G.shuffle([13, 16, 19], r); this.D = 46;
-    const o = G.shuffle(ps, r), h = o.findIndex(p => !p.bot), mid = Math.floor(o.length / 2); if (h >= 0) [o[h], o[mid]] = [o[mid], o[h]];
-    this.cs = o.map((p, i) => { const c = body(p, (i - (o.length - 1) / 2) * 3.4, 0); c.res = []; return c; }); this.next();
-  }
-  next() { this.n++; if (this.n >= this.tries) return this.end(); this.V = this.speeds[this.n]; this.clock = -1.1; this.phase = 'run'; for (const c of this.cs) { c.x = c.px = c.x; c.d = 0; c.v = 0; c.y = c.vy = 0; c.stop = false; c.brk = false; c.fall = false; c.dist = null; c.out = false; c.z = 0; keep(c); if (c.p.bot) { const s = c.p.skill, sd = 0.035 + 0.1 * (1 - s) - 0.012 * this.n; c.ai.off = gauss(this.r) * sd - sd * (0.55 + 0.35 * this.r()); } } }
-  step(dt, inputs) {
-    this.t += dt; for (const c of this.cs) keep(c); if (this.done) return;
-    this.clock += dt; if (this.phase === 'show') { if (this.clock > 2) this.next(); else for (const c of this.cs) this.roll(c, dt); return; }
-    if (this.clock < 0) return;
-    for (const c of this.cs) {
-      if (!c.brk && !c.stop && !c.fall) { const bot = c.p.bot; const need = this.D - c.v * c.v / (2 * this.dec); if (bot ? c.d >= need + c.ai.off * this.V && c.v > 4 : inputs[c.id] && inputs[c.id].hit && this.clock > 0.25) { c.brk = true; c.fresh = true; } }
-      this.roll(c, dt);
-    }
-    if (this.cs.every(c => c.stop || c.fall)) { for (const c of this.cs) c.res.push(c.fall ? 99 : c.dist); this.phase = 'show'; this.clock = 0; }
-  }
-  roll(c, dt) {
-    if (c.fall) { c.vy -= 24 * dt; c.y += c.vy * dt; c.d += c.v * dt; c.z = -c.d; return; }
-    if (c.stop) return;
-    if (c.brk) { c.v = Math.max(0, c.v - this.dec * dt); if (c.v === 0) { c.stop = true; c.dist = Math.max(0, this.D - c.d); } } else c.v = Math.min(this.V, c.v + 11 * dt);
-    c.d += c.v * dt; c.z = -c.d; if (c.d > this.D) { c.fall = true; c.stop = false; c.hurt = true; }
-  }
-  best(c) { return Math.min(99, ...c.res); }
-  end() { this.done = true; this.ranking = rankBy(this.cs, c => { const s = c.res.slice().sort((a, b) => a - b); return s[0] * 1e4 + s[1] * 10 + s[2] * 0.01 + this.r() * 1e-6; }); this.ranking.forEach((id, i) => { const c = this.cs.find(c => c.id === id); if (i < this.q) c.happy = true; else c.out = true; }); }
-}
-
-// 5. A prensa ----------------------------------------------------------------------
+// 3. A prensa ----------------------------------------------------------------------
 // A prensa cai de poucos em poucos segundos. Só os buracos salvam, e são cada vez menos.
 class Press {
   constructor(ps, q, r) {
@@ -234,7 +151,7 @@ class Press {
     const left = this.cs.filter(c => !c.out); if (left.length <= this.q) { this.done = true; left.forEach(c => c.happy = true); this.ranking = left.map(c => c.id).concat(this.fell.slice().reverse()); }
   }
 }
-// 6. Corrida a pé -----------------------------------------------------------
+// 4. Corrida a pé -----------------------------------------------------------
 // Pista de obstáculos com um rolo compressor atrás: quem se atrasa muito é esmagado.
 const SECTIONS = {
   walls: (d, r) => ({ len: 27, floors: [[-7, 7, 0, 27]], obs: [6, 13, 20].map((o, i) => ({ k: 'wall', d: d + o, w: 3.6, a: 3.1, s: 1.15 + 0.2 * i + r() * 0.2, f: r() * 6.28, two: true })) }),
@@ -335,13 +252,14 @@ if (!this.done && (this.fin.length >= this.q || this.cs.length - this.fell.lengt
   }
 }
 
-// 7. Corrida de carros --------------------------------------------------------
+// 5. Corrida de carros --------------------------------------------------------
 // Aceleram sozinhos. Vira-se, trava-se e derrapa-se: quanto mais longa a derrapagem, maior o turbo.
 // No fim de cada volta saem os últimos, e quem vem com turbo faz rodopiar quem não vem.
 // pts: [x, z, altura]. open: troços sem parede. gap: salto [onde, metros]. Os números inteiros são os pontos da lista.
+// pads: turbos no chão, [onde, lado]. Nunca antes de um salto: a chegar depressa de mais, voa-se para fora da pista.
 const TRACKS = [
-  { name: 'Oito', pts: [[0, 40, 0], [0, 6, 0], [0, -32, 0], [12, -58, 0], [40, -68, 1.5], [62, -50, 4.8], [52, -24, 8], [20, -13, 10], [-14, -13, 10], [-46, -22, 8.2], [-72, -14, 4.5], [-80, 12, 1.2], [-62, 32, 0], [-52, 56, 0], [-54, 84, 0], [-28, 98, 0], [-4, 80, 0]], open: [[9.2, 10.4]], gap: [8.25, 9], balls: [[2.3, 1.2], [12.7, 1.5]], pads: [[0.7, -3.6], [4.9, 2], [7.5, 0], [11.6, 3], [15.7, -3]] },
-  { name: 'Caracol', pts: [[0, 44, 0], [0, 6, 0], [6, -34, 0], [32, -58, 1.4], [66, -54, 4.6], [82, -28, 7.4], [66, -4, 8], [38, 6, 7], [32, 30, 5], [54, 46, 2.6], [82, 56, 0.8], [86, 86, 0], [58, 102, 0], [24, 96, 0], [4, 76, 0]], open: [[3.7, 4.9]], gap: [6.5, 9], balls: [[1.7, 1.3], [10.3, 1.5]], pads: [[0.6, 3.4], [3.3, -2], [6.05, 0], [8.7, 2.5], [12.4, -3]] },
+  { name: 'Oito', pts: [[0, 40, 0], [0, 6, 0], [0, -32, 0], [12, -58, 0], [40, -68, 1.5], [62, -50, 4.8], [52, -24, 8], [20, -13, 10], [-14, -13, 10], [-46, -22, 8.2], [-72, -14, 4.5], [-80, 12, 1.2], [-62, 32, 0], [-52, 56, 0], [-54, 84, 0], [-28, 98, 0], [-4, 80, 0]], open: [[9.2, 10.4]], gap: [8.25, 9], balls: [[2.3, 1.2], [12.7, 1.5]], pads: [[0.7, -3.6], [4.9, 2], [11.6, 3], [15.7, -3]] },
+  { name: 'Caracol', pts: [[0, 44, 0], [0, 6, 0], [6, -34, 0], [32, -58, 1.4], [66, -54, 4.6], [82, -28, 7.4], [66, -4, 8], [38, 6, 7], [32, 30, 5], [54, 46, 2.6], [82, 56, 0.8], [86, 86, 0], [58, 102, 0], [24, 96, 0], [4, 76, 0]], open: [[3.7, 4.9]], gap: [6.5, 9], balls: [[1.7, 1.3], [10.3, 1.5]], pads: [[0.6, 3.4], [3.3, -2], [8.7, 2.5], [12.4, -3]] },
 ];
 const HW = 7.6;
 const makeTrack = (def, flip) => {
@@ -423,5 +341,6 @@ class Kart {
     const vx = fx * u - fz * l, vz = fz * u + fx * l; c.vx = vx; c.vz = vz; c.v = Math.hypot(vx, vz); c.x += vx * dt; c.z += vz * dt; // a velocidade lateral vem de a frente ter virado e o corpo não
   }
 }
-G.ROUNDS = { race: Race, kart: Kart, light: Light, star: Star, bomb: Bomb, brake: Brake, press: Press };
+G.ROUNDS = { race: Race, kart: Kart, star: Star, bomb: Bomb, press: Press };
+G.kit = { NONE, TAU, rankBy, angle, shove, ringStart, meFirst, form };
 }

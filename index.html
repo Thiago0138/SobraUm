@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Sobra Um</title>
-<meta name="claude:search" content="Jogo 3D de festa no browser: 20 Sobras (uma criatura de corpo mole, com um olho grande e outro pequeno) pagam entrada, passam por cinco provas de tensão e só um leva o jackpot de moedas fictícias. Corrida a pé com um rolo atrás, corrida de carros com derrapagem, fugir do escuro, reflexos, bomba às costas, travar na borda e a prensa. Teclado ou toque, contra 19 bots, com modo de teste para jogar cada prova em separado. Também: battle royale de minijogos, party game, corridas.">
+<meta name="claude:search" content="Jogo 3D de festa no browser: 20 Sobras (uma criatura de corpo mole, com um olho grande e outro pequeno) pagam entrada, passam por cinco provas sorteadas entre doze e só um leva o jackpot de moedas fictícias. Corrida a pé, corrida de carros, saltar ponteiros de relógio, fugir de comboios, prato que inclina, carrinhos de choque, jogo do mata, roubar moedas, corda bamba, bomba às costas, reflexos e a prensa. Teclado ou toque, contra 19 bots, com treino de cada prova, desafios diários e recordes. Também: battle royale de minijogos, party game, corridas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="20 entram, sobra um. Provas curtas e tensas, sorteadas em cada partida: corridas, comboios, carrinhos de choque, corda bamba e mais. Joga grátis no browser, com moedas fictícias.">
 <meta name="theme-color" content="#0b090d">
+<link rel="icon" type="image/png" href="img/icone-192.png"><link rel="apple-touch-icon" href="img/icone-192.png"><link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:title" content="Sobra Um"><meta property="og:description" content="20 entram, sobra um. Joga grátis no browser."><meta property="og:url" content="https://sobraum.vercel.app/"><meta property="og:image" content="https://sobraum.vercel.app/img/partilha.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -19,7 +22,7 @@
   <div id="chips"></div>
   <div id="say" role="status"></div>
   <div id="spec" hidden><span id="specT"></span><button id="bFast">Acelerar</button><button id="bSkip">Ver resultado já</button></div>
-  <div id="bars"><div id="cord" hidden><b>Energia</b><span><i id="cordF"></i></span></div><div id="dash" hidden><kbd>Espaço</kbd><em id="dashT"></em><span><i id="dashF"></i></span></div></div>
+  <div id="bars"><div id="dash" hidden><kbd>Espaço</kbd><em id="dashT"></em><span><i id="dashF"></i></span></div></div>
   <div id="joy" hidden><i></i></div>
   <button id="act" hidden></button>
   <span id="fps" hidden></span>
@@ -30,10 +33,12 @@
 <script src="vendor/three.bundle.js"></script>
 <script src="js/core.js"></script>
 <script src="js/rounds.js"></script>
+<script src="js/modes.js"></script>
 <script src="js/match.js"></script>
 <script src="js/gfx.js"></script>
 <script src="js/toy.js"></script>
 <script src="js/view.js"></script>
+<script src="js/scenes.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/main.js"></script>
 </body>

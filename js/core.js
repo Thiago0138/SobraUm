@@ -5,11 +5,16 @@ var G = globalThis.G || (globalThis.G = {});
 G.CFG = {
   players: 20,
   entry: 100,
-  entrants: { race: 20, light: 20, kart: 14, star: 14, bomb: 9, brake: 5, press: 3 },
-  passes: { race: 14, light: 14, kart: 9, star: 9, bomb: 5, brake: 3, press: 1 },
-  // cada partida sorteia as duas primeiras provas: há sempre pelo menos uma corrida
-  starts: [['race', 'kart'], ['race', 'star'], ['light', 'kart']],
-  rest: ['bomb', 'brake', 'press'],
+  // cinco rondas: quantos entram e quantos passam
+  stages: [[20, 14], [14, 9], [9, 5], [5, 3], [3, 1]],
+  // provas que podem sair em cada ronda. Sorteia-se uma por ronda, sem repetir, e há sempre uma corrida
+  pools: [
+    ['race', 'hands', 'trains', 'coins'],
+    ['kart', 'star', 'dodge', 'plate', 'coins', 'trains'],
+    ['bomb', 'dodge', 'bump', 'plate', 'trains'],
+    ['rope', 'bump', 'star', 'hands', 'bomb'],
+    ['press', 'rope', 'bump', 'plate', 'hands'],
+  ],
   vote: true,              // voto secreto antes da final
   betMax: 50,
   startCoins: 500,
@@ -76,6 +81,16 @@ G.separate = (cs) => {
   }
 };
 G.knock = (c, vx, vy, vz, stun) => { if (c.safe > 0) return false; c.vx = vx; c.vy = vy; c.vz = vz; c.ground = false; c.air = 1; c.stun = stun; c.safe = stun + 0.45; c.hurt = true; return true; };
+
+// Sorteio das provas. last: as da partida anterior, para a seguinte ser o mais diferente possível
+G.draw = (r, last = []) => {
+  let best = null, bs = 1e9; const { pools } = G.CFG;
+  for (let i = 0, ok = 0; i < 200 && ok < 12; i++) {
+    const o = []; for (const p of pools) { const f = p.filter(k => !o.includes(k)); o.push(f[Math.floor(r() * f.length)]); } if (!o.includes('race') && !o.includes('kart')) continue; ok++;
+    const s = o.reduce((n, k, i) => n + (k === last[i] ? 2 : last.includes(k) ? 1 : 0), 0); if (s < bs) { bs = s; best = o; }
+  }
+  return best;
+};
 
 G.NAMES = ['Zeca', 'Faísca', 'Bolota', 'Tita', 'Mocho', 'Pipoca', 'Rufia', 'Nêspera', 'Quim', 'Trovão', 'Pastel', 'Lontra', 'Berlinde', 'Xavi', 'Caracol', 'Gina', 'Pantufa', 'Rolha', 'Tremoço', 'Kiko', 'Farófia', 'Vespa', 'Bisnaga', 'Dora', 'Pinhão', 'Turbo', 'Mel', 'Sardinha', 'Nico', 'Broa', 'Chispa', 'Lulu', 'Marreta', 'Figo', 'Pulga', 'Tomé'];
 }

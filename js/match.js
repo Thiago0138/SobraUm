@@ -3,13 +3,13 @@
 const C = G.CFG;
 G.makeBots = (n, r) => { const names = G.shuffle(G.NAMES, r), b = C.botSkill; return Array.from({ length: n }, (_, i) => ({ id: i + 1, name: names[i], bot: true, skill: G.clamp(b.mean + G.gauss(r) * b.sd, b.min, b.max), pos: [] })); };
 G.Match = class {
-  constructor(me, seed) {
-    this.r = G.rng(seed); this.order = C.order || [...C.starts[Math.floor(this.r() * C.starts.length)], ...C.rest]; this.players = [{ id: 0, name: 'Tu', bot: false, skill: 0.5, pos: [], ...me }, ...G.makeBots(C.players - 1, this.r)];
+  constructor(me, seed, last) {
+    this.r = G.rng(seed); this.order = C.order || G.draw(this.r, last); this.players = [{ id: 0, name: 'Tu', bot: false, skill: 0.5, pos: [], ...me }, ...G.makeBots(C.players - 1, this.r)];
     this.pot = C.players * C.entry; this.alive = this.players.map(p => p.id); this.places = {}; this.bets = []; this.i = 0; this.over = null; this.round = null;
   }
   p(id) { return this.players[id]; }
   get kind() { return this.order[this.i]; }
-  start() { this.passes = C.passes[this.kind]; return this.round = new G.ROUNDS[this.kind](this.alive.map(i => this.p(i)), this.passes, this.r); }
+  start() { this.passes = C.stages[C.stages.length - this.order.length + this.i][1]; return this.round = new G.ROUNDS[this.kind](this.alive.map(i => this.p(i)), this.passes, this.r); }
   finish() {
     const rk = this.round.ranking, q = this.passes; rk.forEach((id, i) => this.p(id).pos.push(i + 1));
     const out = rk.slice(q); out.forEach((id, i) => this.places[id] = q + i + 1); this.alive = rk.slice(0, q); this.i++;
