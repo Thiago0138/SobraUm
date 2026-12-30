@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Sobra Um</title>
+<meta name="claude:search" content="Jogo 3D de festa no browser: 20 bonecos de corda pagam entrada, passam por corrida, reflexos, equilíbrio, travagem e final, e só um leva o jackpot de moedas fictícias. Joga-se com teclado ou toque contra 19 bots, com apostas dos eliminados e voto secreto. Visual de brinquedos de lata em azul, vermelho e dourado. Também: battle royale de minijogos, party game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Jogo"></canvas>
+<div id="hud" hidden>
+  <div class="tl"><b id="hName"></b><span id="hInfo"></span></div>
+  <div class="pot" title="Pote"><i class="coin"></i><b id="hPot"></b></div>
+  <div class="tr"><button id="bCam" class="sq" aria-label="Mudar câmara" title="Mudar câmara (C)"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM15 11l6-4v10l-6-4z"/></svg></button><button id="bMute" class="sq" aria-label="Som" title="Som (M)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9z"/><path class="on" d="M17 8c2 2 2 6 0 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <div id="chips"></div>
+  <div id="say" role="status"></div>
+  <div id="spec" hidden><span id="specT"></span><button id="bFast">Acelerar</button><button id="bSkip">Ver resultado já</button></div>
+  <div id="joy" hidden><i></i></div>
+  <button id="act" hidden></button>
+</div>
+<main id="ui"><section class="boot"><h1>Sobra Um</h1><p id="load">A dar corda aos bonecos…</p></section></main>
+<script src="vendor/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/rounds.js"></script>
+<script src="js/match.js"></script>
+<script src="js/view.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

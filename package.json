@@ -1,0 +1,10 @@
+{
+  "name": "sobra-um",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Protótipo: entram 20, sai um com o jackpot.",
+  "scripts": {
+    "start": "npx serve .",
+    "sim": "node tests/sim.js 200 0.5"
+  }
+}
