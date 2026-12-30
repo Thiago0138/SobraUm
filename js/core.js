@@ -40,7 +40,7 @@ G.shareOut = (total, parts) => {
 };
 
 // ---- Física dos bonecos (igual para toda a gente) ----
-const P = G.PHYS = { speed: 7.2, accel: 42, air: 20, grav: 26, jump: 9.5, r: 0.42, coyote: 0.1, buffer: 0.13 };
+const P = G.PHYS = { speed: 7.2, accel: 40, air: 20, grav: 26, jump: 9.5, r: 0.42, coyote: 0.1, buffer: 0.13 };
 G.body = (p, x, z) => ({ p, id: p.id, x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0, ground: true, air: 0, buf: 0, stun: 0, safe: 0, cd: 0, push: 0, land: 0, out: false, happy: false, px: x, py: 0, pz: z, pf: 0, ai: {} });
 G.keep = c => { c.px = c.x; c.py = c.y; c.pz = c.z; c.pf = c.face; };
 G.move = (c, inp, dt, floor, sx = 0, sz = 0, canJump = true) => {
@@ -68,7 +68,8 @@ G.separate = (cs) => {
     const a = cs[i], b = cs[j]; if (a.out || b.out || Math.abs(a.y - b.y) > 1.3) continue;
     let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz; if (d2 >= D * D) continue;
     let d = Math.sqrt(d2); if (d < 1e-4) { dx = 0.01 * (i - j); dz = 0.005; d = Math.hypot(dx, dz); }
-    const k = (D - d) * 0.3 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
+    const k = (D - d) * .28 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; // são moles: enterram-se um no outro e fazem ricochete
+    const nx = dx / d, nz = dz / d, u = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz, j2 = (u > 0 ? u * .5 : 0) + (D - d) * .5; a.vx -= nx * j2; a.vz -= nz * j2; b.vx += nx * j2; b.vz += nz * j2; if (u > 3) { a.bump = Math.max(a.bump || 0, u); b.bump = Math.max(b.bump || 0, u); }
   }
 };
 G.knock = (c, vx, vy, vz, stun) => { if (c.safe > 0) return false; c.vx = vx; c.vy = vy; c.vz = vz; c.ground = false; c.air = 1; c.stun = stun; c.safe = stun + 0.45; c.hurt = true; return true; };

@@ -203,14 +203,14 @@ class Press {
     const count = n < 3 ? live : n < 5 ? Math.max(1, live - (n === 3 ? 1 : 0)) : 1, s = Math.max(0.3, 0.92 - n * 0.09), cx = this.cs.filter(c => !c.out).reduce((a, c) => a + c.x / live, 0), cz = this.cs.filter(c => !c.out).reduce((a, c) => a + c.z / live, 0); this.holes = [];
     for (let i = 0; i < count; i++) { let x, z, k = 0; do { const a = r() * TAU, d = Math.sqrt(r()) * 6; x = Math.cos(a) * d; z = Math.sin(a) * d; } while (k++ < 60 && (this.holes.some(h => Math.hypot(h.x - x, h.z - z) < 3) || Math.hypot(x - cx, z - cz) < Math.min(6, (this.dur - 0.2) * 5.6) || Math.hypot(x - cx, z - cz) > (this.dur - 0.2) * 7.6)); const a = r() * TAU, v = n < 3 ? 0 : 0.8 + 0.25 * n; this.holes.push({ x, z, px: x, pz: z, s, vx: Math.cos(a) * v, vz: Math.sin(a) * v }); }
     this.jump = n >= 4 && r() < 0.5 ? this.dur * 0.52 : 0; // a certa altura o buraco pode saltar de sítio
-    for (const c of this.cs) c.safeIn = null, c.ai.react = 0.12 + 0.7 * (1 - c.p.skill) + Math.abs(gauss(r)) * 0.08;
+    for (const c of this.cs) c.safeIn = null, c.ai.react = 0.12 + 0.85 * (1 - c.p.skill) + Math.abs(gauss(r)) * 0.08;
   }
   think(c, dt) {
     const a = c.ai, s = c.p.skill, e = 1 - s, r = this.r; a.th -= dt; if (a.th <= 0) { a.th = 0.3 + r() * 0.5; a.ox = gauss(r) * 0.25 * e; a.oz = gauss(r) * 0.25 * e; }
     if (this.state !== 'show') return this.state === 'drop' ? a.last || NONE : { mx: -c.x * 0.12 + a.ox, mz: -c.z * 0.12 + a.oz };
     if (this.dur - this.clock < a.react) return a.last = NONE; let b = null, bd = 1e9; for (const h of this.holes) { const rival = this.cs.some(o => o !== c && !o.out && Math.hypot(o.x - h.x, o.z - h.z) + 0.6 < Math.hypot(c.x - h.x, c.z - h.z)); const d = Math.hypot(h.x - c.x, h.z - c.z) + (rival && this.holes.length > 1 ? 2.5 * s : 0) - (a.goal === h ? 1 : 0); if (d < bd) { bd = d; b = h; } }
     a.goal = b; const gx = b.x + b.vx * 0.2 * s + a.ox - c.x, gz = b.z + b.vz * 0.2 * s + a.oz - c.z; let hit = false;
-    if (c.cd <= 0) for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z; if (Math.hypot(dx, dz) < 1.55 && Math.abs(angle(Math.atan2(dx, -dz) - c.face)) < 0.8 && r() < (this.clock < 0.9 ? 0.1 : 0.03) * (0.5 + s)) hit = true; }
+    if (c.cd <= 0) for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z; if (Math.hypot(dx, dz) < 1.55 && Math.abs(angle(Math.atan2(dx, -dz) - c.face)) < 0.8 && r() < (this.clock < 0.9 ? 0.1 : 0.03) * (0.15 + 1.5 * s)) hit = true; }
     return a.last = { mx: clamp(gx * 2.2, -1, 1), mz: clamp(gz * 2.2, -1, 1), hit };
   }
   step(dt, inputs) {
