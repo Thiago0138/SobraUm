@@ -2,11 +2,11 @@
 const C = G.CFG, $ = i => document.getElementById(i), ui = $('ui'), nf = n => n.toLocaleString('pt-PT', { useGrouping: 'always' }), coins = n => `<i class="coin"></i> ${nf(n)}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0'), wait = ms => new Promise(r => setTimeout(r, ms));
 const INFO = {
-  race: { name: 'Corrida', what: 'Chega à meta antes dos outros. Se caíres, voltas ao início desse troço.', pass: 'Passam os 14 primeiros.', act: 'Salta', keys: 'Setas ou WASD para correr, Espaço para saltar.', touch: 'Manípulo para correr, botão para saltar.', move: true },
-  star: { name: 'Salta a estrela', what: 'Carrega assim que a estrela saltar da caixa. Se sair a lua ou o cato, não toques: queimas a tentativa.', pass: '3 tentativas. Passam as 9 melhores médias.', act: 'Já!', keys: 'Espaço ou clique.', touch: 'Toca em qualquer sítio.' },
-  bridge: { name: 'Ponte bamba', what: 'A ponte inclina cada vez mais e vai perdendo tábuas nas pontas. Contraria a inclinação e empurra quem estiver perto da borda.', pass: 'Passam os últimos 5 em pé.', act: 'Empurra', keys: 'Setas ou WASD para andar, Espaço para empurrar em frente.', touch: 'Manípulo para andar, botão para empurrar.', move: true },
+  light: { name: 'Dentro da luz', what: 'Às escuras a tua corda gasta-se. Fica dentro da luz: ela foge, encolhe, muda de ideias e às vezes apaga-se. Quando voltar a acender, corre.', pass: 'Os 6 primeiros a ficar sem corda saem.', act: 'Empurra', keys: 'Setas ou WASD para correr, Espaço para empurrar em frente.', touch: 'Manípulo para correr, botão para empurrar.', move: true },
+  star: { name: 'Salta a estrela', what: 'A caixa vai abrir. Carrega assim que saltar a estrela. Se sair a lua ou o cato, não toques: queimas a tentativa.', pass: '3 tentativas. Passam as 9 melhores médias.', act: 'Já!', keys: 'Espaço ou clique.', touch: 'Toca em qualquer sítio.' },
+  bomb: { name: 'Bomba às costas', what: 'Se tens a bomba, toca em alguém para a passar. Se não tens, foge. Ninguém sabe ao certo quando rebenta, mas o tiquetaque acelera.', pass: 'Quem a tiver quando rebenta, sai. Passam 5.', act: 'Arranca', keys: 'Setas ou WASD para correr, Espaço para um arranque.', touch: 'Manípulo para correr, botão para um arranque.', move: true },
   brake: { name: 'Trava na borda', what: 'O carrinho arranca sozinho. Trava para parares o mais perto possível da borda, sem caíres. Cada tentativa tem uma velocidade diferente.', pass: '3 tentativas, conta a melhor. Passam 3.', act: 'Trava', keys: 'Espaço ou clique para travar.', touch: 'Toca para travar.' },
-  final: { name: 'A final', what: 'Salta por cima do braço. Ele acelera, muda de sentido, e a arena vai encolhendo.', pass: 'O último em pé leva o jackpot todo.', act: 'Salta', keys: 'Setas ou WASD para andar, Espaço para saltar.', touch: 'Manípulo para andar, botão para saltar.', move: true },
+  press: { name: 'A prensa', what: 'A prensa vai cair. Só te salvas debaixo de um buraco. São cada vez menos, mais pequenos, e começam a mexer-se.', pass: 'O último inteiro leva o jackpot todo.', act: 'Empurra', keys: 'Setas ou WASD para correr, Espaço para empurrar em frente.', touch: 'Manípulo para correr, botão para empurrar.', move: true },
 };
 const NEED = { games: ['partida', 'partidas'], finals: ['final jogada', 'finais jogadas'], wins: ['vitória', 'vitórias'] };
 
@@ -17,7 +17,7 @@ try { Object.assign(W, JSON.parse(localStorage.getItem('sobraum.v1') || '{}')); 
 const save = () => { try { localStorage.setItem('sobraum.v1', JSON.stringify(W)); } catch {} };
 const owns = s => !s.need || W[s.need[0]] >= s.need[1], skin = () => { const s = G.SKINS.find(s => s.id === W.skin); return s && owns(s) ? s : G.SKINS[0]; };
 
-const st = new G.Stage($('c')); let lobby = null, m = null, view = null, S = null, mode = 'menu', speed = 1, acc = 0, free = false, token = 0, stake = 20, pick = null, specName = null;
+G.debug = { auto: 0, fast: false, speed: 1 }; const st = new G.Stage($('c')); let hold = 0, slow = 0, lobby = null, m = null, view = null, S = null, mode = 'menu', speed = 1, acc = 0, free = false, token = 0, stake = 20, pick = null, specName = null;
 const show = (html, on = {}) => { ui.innerHTML = html; for (const k in on) { const e = $(k); if (e) e.addEventListener('click', on[k]); } };
 const say = (t, ms = 900) => { const e = $('say'); e.textContent = t; e.classList.add('v'); clearTimeout(say.t); if (ms) say.t = setTimeout(() => e.classList.remove('v'), ms); };
 const mkLobby = () => { lobby = new G.Lobby(st); view = S = null; };
@@ -25,11 +25,11 @@ const touch = matchMedia('(pointer:coarse)').matches; let usedTouch = touch;
 
 // ---- Menu ----
 function home() {
-  token++; mode = 'menu'; m = null; $('hud').hidden = true; mkLobby(); lobby.setCoins(1300); lobby.hero(skin()); const poor = W.coins < C.entry, bonus = W.bonus !== day();
+  token++; mode = 'menu'; m = null; $('hud').hidden = true; mkLobby(); lobby.setCoins(2000); lobby.hero(skin()); const poor = W.coins < C.entry, bonus = W.bonus !== day();
   show(`<section class="home"><div class="top"><div><h1>Sobra Um</h1><p>Entram 20, sai um com o jackpot.</p></div><div class="purse">${coins(W.coins)}</div></div>
   <div class="dock"><button class="go" id="play">${poor ? 'Treinar grátis' : 'Pesquisar'}</button>${bonus ? `<button id="bonus">Bónus diário: ${coins(C.dailyBonus)}</button>` : ''}<button id="skins">Bonecos</button><button id="help">Como se joga</button>
-  <small>${poor ? 'Não tens moedas para a entrada. O treino não paga nem dá prémio.' : `Entrada: ${C.entry} moedas. Jackpot: ${nf(C.entry * C.players)}.`} ${W.games ? `${W.games} ${W.games === 1 ? 'partida' : 'partidas'}, ${W.wins} ${W.wins === 1 ? 'vitória' : 'vitórias'}, melhor lugar ${W.best}.º.` : 'Moedas fictícias, sem dinheiro real.'}</small></div></section>`,
-  { play: () => search(poor), bonus: () => { W.coins += C.dailyBonus; W.bonus = day(); save(); G.snd.coin(); home(); }, skins, help });
+  <button id="gfx">Gráficos: ${st.auto ? 'Auto' : ['Máximos', 'Altos', 'Médios', 'Leves'][st.q]}</button><small>${poor ? 'Não tens moedas para a entrada. O treino não paga nem dá prémio.' : `Entrada: ${C.entry} moedas. Jackpot: ${nf(C.entry * C.players)}.`} ${W.games ? `${W.games} ${W.games === 1 ? 'partida' : 'partidas'}, ${W.wins} ${W.wins === 1 ? 'vitória' : 'vitórias'}, melhor lugar ${W.best}.º.` : 'Moedas fictícias, sem dinheiro real.'}</small></div></section>`,
+  { play: () => search(poor), bonus: () => { W.coins += C.dailyBonus; W.bonus = day(); save(); G.snd.coin(); home(); }, skins, help, gfx: () => { const n = st.auto ? 0 : st.q + 1; n > 3 ? st.setQ(1, true) : st.setQ(n, false); $('gfx').textContent = 'Gráficos: ' + (st.auto ? 'Auto' : ['Máximos', 'Altos', 'Médios', 'Leves'][st.q]); } });
 }
 function skins() {
   lobby.side = true;
@@ -58,7 +58,7 @@ function intro() {
   if (m.needsVote()) return inGame() ? vote() : (m.vote(), voteResult());
   const k = m.kind, I = INFO[k]; S = m.start(); lobby = null; view = new G.RoundView(st, S, m.players); mode = 'hold'; acc = 0; speed = inGame() ? 1 : speed; $('hud').hidden = true;
   const my = ++token, go = () => { if (my !== token) return; ui.innerHTML = ''; count(); };
-  show(`<section class="card"><h2>${I.name}</h2><p>${I.what}</p><p><b>${I.pass}</b></p>${inGame() ? `<p class="keys">${usedTouch ? I.touch : I.keys}</p>` : ''}<div class="row"><button class="go" id="ok">${inGame() ? 'Estou pronto' : 'Ver'}</button></div></section>`, { ok: go });
+  show(`<section class="card intro"><h2>${I.name}</h2><p>${I.what}</p><p><b>${I.pass}</b></p>${inGame() ? `<p class="keys">${usedTouch ? I.touch : I.keys}</p>` : ''}<div class="row"><button class="go" id="ok">${inGame() ? 'Estou pronto' : 'Ver'}</button></div></section>`, { ok: go });
   if (!inGame()) setTimeout(go, 2200);
 }
 async function count() {
@@ -69,45 +69,67 @@ async function count() {
 }
 function hud() {
   const me = S.cs.find(c => c.id === 0), n = S.cs.length; let t = '';
-  if (S.kind === 'race') { const pos = me ? (me.fin || 1 + S.cs.filter(c => c.fin || c.z < me.z).length) : 0; t = `${me ? pos + '.º de ' + n + ' · ' : ''}Na meta: ${S.fin.length} de ${S.q}`; }
-  else if (S.kind === 'star') t = `Tentativa ${Math.min(3, S.n + 1)} de 3`;
+  if (S.kind === 'star') t = `Tentativa ${Math.min(3, S.n + 1)} de 3`;
   else if (S.kind === 'brake') t = `Tentativa ${Math.min(3, S.n + 1)} de 3 · ${['Lento', 'Médio', 'Rápido'][[13, 16, 19].indexOf(S.V)]}`;
-  else t = `Em pé: ${n - S.fell.length} · Passam ${S.q}`;
-  if (S.kind === 'final') t = `Em pé: ${n - S.fell.length}`;
+  else if (S.kind === 'light') t = `Com corda: ${n - S.fell.length} · Passam ${S.q}`;
+  else if (S.kind === 'bomb') t = `Em jogo: ${n - S.fell.length} · Passam ${S.q}`;
+  else t = `Inteiros: ${n - S.fell.length} · Prensa ${Math.max(1, S.n + 1)}`;
   if ($('hInfo').textContent !== t) $('hInfo').textContent = t;
   if (me && (S.kind === 'star' || S.kind === 'brake')) { const h = me.res.map(r => S.kind === 'star' ? (r >= 1000 ? '<span class="bad">Queimada</span>' : `<span>${r} ms</span>`) : r > 90 ? '<span class="bad">Caíste</span>' : `<span>${r.toFixed(2).replace('.', ',')} m</span>`).join(''); if ($('chips')._h !== h || !$('chips').innerHTML) $('chips').innerHTML = $('chips')._h = h; }
-  if (me && S.kind === 'bridge') $('act').classList.toggle('cd', me.cd > 0); else $('act').classList.remove('cd');
+  const live = me && !me.out && !S.done; $('act').classList.toggle('cd', !!(live && me.cd > 0));
+  $('cord').hidden = !(live && S.kind === 'light'); if (live && S.kind === 'light') { $('cordF').style.transform = `scaleX(${me.w.toFixed(3)})`; $('cord').classList.toggle('low', me.w < 0.35); }
+  $('dash').hidden = !(live && INFO[S.kind].move && !usedTouch); if (live && INFO[S.kind].move) $('dashF').style.transform = `scaleX(${me.cdMax ? 1 - me.cd / me.cdMax : 1})`;
   if (!me) { const c = focus(); if (c && specName !== c.id) { specName = c.id; $('specT').textContent = 'A ver: ' + m.p(c.id).name; } }
 }
-const focus = () => S.cs.find(c => c.id === 0) || S.cs.find(c => c.id === pick && !c.out && !c.fin) || (S.kind === 'race' ? S.cs.filter(c => !c.fin && !(c.back > 0)).sort((a, b) => a.z - b.z)[Math.max(0, S.q - S.fin.length - 1)] : S.cs.find(c => !c.out)) || S.cs[0];
+const focus = () => S.cs.find(c => c.id === 0) || S.cs.find(c => c.id === pick && !c.out && !c.fall) || (S.bombs && S.bombs[0] && S.cs.find(c => c.id === S.bombs[0].on)) || S.cs.find(c => !c.out && !c.fall) || S.cs[0];
 
-// Reage ao que aconteceu na simulação: som, partículas, avisos
+// Reage ao que aconteceu na simulação: som, partículas, câmara, avisos
 let was = {};
+const GOLD = [0xffc445, 0xfff1d6, 0xc8281e, 0x2f86c4];
+function gone(c, me) { // alguém saiu
+  const y = st.toys[c.id]; if (y.arrow) y.arrow.visible = y.ring.visible = false;
+  if (c === me) { G.snd.bad(); $('joy').hidden = $('act').hidden = true; if (!S.done) later(1500, () => { if (mode === 'play') speed = 2.5; }); } else G.snd.out(); if (st.excite) st.excite.value = 1;
+}
+const later = (ms, f) => { const s = S; setTimeout(() => s === S && f(), ms); };
 function events() {
   const me = S.cs.find(c => c.id === 0), f = focus();
   for (const c of S.cs) {
-    const near = c === me || Math.hypot(c.x - f.x, c.z - f.z) < 12;
-    if (c.jumped) { c.jumped = false; if (c === me) G.snd.jump(); }
-    if (c.hurt) { c.hurt = false; if (near) { st.burst(c.x, c.y + 0.8, c.z, [0xffc21a, 0xfff1d6], 8, 3.5); G.snd.hit(); } if (c === me) st.shake = 1; }
-    if (c.shove) { c.shove = false; if (near) G.snd.shove(); }
-    if (c.fresh) { c.fresh = false; if (c === me) S.kind === 'star' ? (c.burn ? (say('Queimaste!', 1000), G.snd.bad()) : (say(c.now + ' ms', 1000), G.snd.ok())) : G.snd.brake(); }
+    const near = c === me || Math.hypot(c.x - f.x, c.z - f.z) < 9;
+    if (c.hurt) { c.hurt = false; if (near) { st.burst(c.x, c.y + 0.8, c.z, 0xffc070, 9, 4.5, { glow: 5, size: 0.06, life: 0.4 }); G.snd.hit(); } if (c === me) { st.shake = Math.max(st.shake, 0.75); hold = 0.05; } }
+    if (c.shove) { c.shove = false; if (near) { G.snd.shove(); st.puff(c.x, c.z, 4, 2.4, 0.26); } if (c === me) st.kick = 2; }
+    if (c.dashed) { c.dashed = false; if (near) { G.snd.dash(); st.puff(c.x, c.z, 7, 1.6, 0.34); } if (c === me) st.kick = 7; }
+    if (c.land > 0.15 && !c.lnd) st.puff(c.x, c.z, 5, 2, 0.28); c.lnd = c.land > 0;
+    if (c.fresh) { c.fresh = false; if (c === me) S.kind === 'star' ? (c.burn ? (say('Queimaste!', 1000), G.snd.bad(), st.shake = 0.8) : (say(c.now + ' ms', 1000), G.snd.ok())) : G.snd.brake(); }
+    if (c.out && !c.seen) { c.seen = true;
+      if (c.dead) { G.snd.unwind(); st.tag(c.id, null); if (c === me) say('Ficaste sem corda', 1500); gone(c, me); }
+      if (c.boom) { st.shatter(c.id, 9, 11); if (c === me) say('Rebentaste!', 1500); gone(c, me); }
+      if (c.flat) { st.toys[c.id].squash(); st.tag(c.id, null); const g = st.toys[c.id].g; g.position.y = 0; if (c === me) say('Esmagado!', 1500); gone(c, me); } }
   }
-  if (S.kind === 'star') { if (was.up !== S.up) { was.up = S.up; if (S.up) S.up === 'star' ? G.snd.star() : G.snd.fake(); } if (was.open !== S.open) { was.open = S.open; if (!S.open && !S.done || S.done) { for (const c of S.cs) st.tag(c.id, S.done ? null : c.now >= 1000 ? 'X' : String(c.now), 1.95); if (me && me.late) say('Tarde de mais', 1000); } else for (const c of S.cs) st.tag(c.id, null); } }
-  if (S.kind === 'brake' && was.ph !== S.phase + S.n) { was.ph = S.phase + S.n; for (const c of S.cs) st.tag(c.id, S.phase === 'show' && !c.fall ? c.dist.toFixed(2).replace('.', ',') + ' m' : c.id && S.n < 3 && S.phase !== 'show' ? m.p(c.id).name : null, 2.05); if (S.phase === 'show' && me) { const ok = S.cs.filter(c => !c.fall).sort((a, b) => a.dist - b.dist)[0] === me; say(me.fall ? 'Caíste!' : ok ? 'O mais perto!' : me.dist.toFixed(2).replace('.', ',') + ' m', 1500); me.fall ? G.snd.bad() : G.snd.ok(); } }
-  if (me && S.kind === 'race' && me.fin && !was.fin) { was.fin = 1; if (me.fin <= S.q) { say(me.fin + '.º na meta!', 1600); G.snd.ok(); st.burst(me.x, 2, me.z, [0xffc21a, 0xe8402c, 0x2f55e6, 0xfff1d6], 40, 6); } }
-  if (me && me.out && !was.out && (S.kind === 'bridge' || S.kind === 'final')) { was.out = 1; say('Caíste!', 1500); G.snd.bad(); $('joy').hidden = $('act').hidden = true; if (!S.done) speed = 2; }
+  if (S.bang) { const { x, z } = S.bang; S.bang = null; G.snd.boom(); st.flash = 1; st.shake = 1.5; st.kick = 9; hold = 0.09; slow = 0.55; st.burst(x, 0.9, z, [0xff7a20, 0xffd070, 0xff3a10], 70, 11, { glow: 9, size: 0.11, life: 0.8, up: 9 }); st.burst(x, 0.9, z, 0x2a2024, 26, 9, { size: 0.2, life: 1.4 }); st.puff(x, z, 26, 5.5, 1.3, 0x6a5148, 0.6); }
+  if (S.kind === 'light') { if (S.blackout) { S.blackout = false; G.snd.off(); st.shake = 0.35; if (me && !me.out) say('Às escuras!', 900); } if (was.dk && !(S.dark > 0)) G.snd.on(); was.dk = S.dark > 0; if (S.split && !was.sp) { was.sp = 1; say('Duas luzes', 1100); G.snd.on(); } }
+  if (S.kind === 'bomb') { if (S.fresh) { S.fresh = false; const mine = S.bombs.some(b => b.on === 0); say(mine ? 'Tens a bomba!' : me && !me.out ? 'Foge!' : 'Nova bomba', 1100); G.snd.fake(); if (mine) st.shake = 0.7; } for (const b of S.bombs) { if (b.passed) { const [a, c] = b.passed; b.passed = null; const q = S.cs.find(o => o.id === c); st.burst(q.x, 1, q.z, 0xffa040, 14, 5, { glow: 6, size: 0.06, life: 0.4 }); G.snd.pass(c === 0); if (c === 0) { say('Tens a bomba!', 900); st.shake = 0.8; st.kick = 5; } else if (a === 0) say('Passaste-a!', 800); } const n = Math.floor(st.t * (2 + (1 - b.f / b.max) ** 2 * 15)); if (b.tk !== n) { b.tk = n; G.snd.tock(b.on === 0, 1 - b.f / b.max); } } }
+  if (S.kind === 'press') { if (S.fresh) { S.fresh = false; G.snd.alarm(S.n); if (me && !me.out && S.n < 2) say('Para o buraco!', 800); else if (S.holes.length < S.cs.filter(c => !c.out).length) say(S.holes.length === 1 ? 'Só um lugar!' : 'Falta um lugar!', 900); } if (S.jumped) { S.jumped = false; G.snd.fake(); say('Mudou!', 500); st.shake = 0.4; }
+    if (S.hitFloor) { S.hitFloor = false; G.snd.slam(); st.shake = 1.7; st.kick = -6; hold = 0.1; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; st.puff(Math.cos(a) * 8.3, Math.sin(a) * 8.3, 1, 3.4, 1.1, 0xb8a48c, 0.3); } st.burst(0, 0.3, 0, 0xffb050, 50, 14, { glow: 8, size: 0.07, life: 0.6, up: 4 }); if (S.lucky) { S.lucky = false; say('Por um triz!', 1200); } } }
+  if (S.kind === 'star') { if (was.up !== S.up) { was.up = S.up; if (S.up) { S.up === 'star' ? G.snd.star() : G.snd.fake(); st.kick = 6; st.shake = 0.45; st.burst(0, 4.4, -7, S.up === 'star' ? [0xffc445, 0xfff0b0] : [0x8f99ad, 0xc8281e], 46, 7, { flat: 1, size: 0.17, life: 1.5, glow: S.up === 'star' ? 2.5 : 1, g: 9 }); } } if (was.open !== S.open) { was.open = S.open; if (!S.open && !S.done || S.done) { for (const c of S.cs) st.tag(c.id, S.done ? null : c.now >= 1000 ? 'X' : String(c.now), 2.2, c.now >= 1000 ? '#ff8d78' : undefined); if (me && me.late) say('Tarde de mais', 1000); } else for (const c of S.cs) st.tag(c.id, null); } if (S.done && !was.end) { was.end = 1; S.cs.forEach((c, i) => c.drop && later(150 + i * 60, () => { st.shatter(c.id, 4, 8); G.snd.hit(); })); S.cs.forEach(c => { if (c.drop) { c.drop = false; } }); } }
+  if (S.kind === 'brake') { for (const c of S.cs) if (c.fall && !c.fl) { c.fl = true; if (c === me) { G.snd.fall(); st.shake = 0.9; } } else if (!c.fall) c.fl = false; if (was.ph !== S.phase + S.n) { was.ph = S.phase + S.n; for (const c of S.cs) st.tag(c.id, S.phase === 'show' && !c.fall ? c.dist.toFixed(2).replace('.', ',') + ' m' : c.id && S.n < 3 && S.phase !== 'show' ? m.p(c.id).name : null, 2.35); if (S.phase === 'show' && me) { const ok = S.cs.filter(c => !c.fall).sort((a, b) => a.dist - b.dist)[0] === me; say(me.fall ? 'Caíste!' : ok ? 'O mais perto!' : me.dist.toFixed(2).replace('.', ',') + ' m', 1500); me.fall ? G.snd.bad() : G.snd.ok(); if (ok) st.burst(me.x, 2, me.z, GOLD, 40, 6, { flat: 1, size: 0.16, life: 1.4, g: 10 }); } } }
+}
+// Quão apertado está para o jogador, de 0 a 1: comanda música, batimento, cor e câmara
+function tension() {
+  if (!S || mode !== 'play') return 0; const c = S.cs.find(c => c.id === 0) || focus(); if (!c || c.out) return 0.25; const k = c.id === 0 ? 1 : 0.5;
+  if (S.kind === 'light') return k * (c.lit ? 0.18 + 0.3 * (1 - c.w) : 0.45 + 0.55 * (1 - c.w)); if (S.kind === 'bomb') { const b = S.bombs.find(b => b.on === c.id); if (b) return k * (0.6 + 0.4 * (1 - b.f / b.max)); const d = Math.min(9, ...S.bombs.map(b => { const h = S.cs.find(o => o.id === b.on); return Math.hypot(h.x - c.x, h.z - c.z); })); return S.bombs.length ? k * (0.25 + 0.4 * (1 - d / 9)) : 0.15; }
+  if (S.kind === 'press') return S.state === 'show' ? k * (0.4 + 0.6 * (1 - S.clock / S.dur) * (S.holes.some(h => Math.hypot(h.x - c.x, h.z - c.z) < h.s) ? 0.4 : 1)) : 0.35; if (S.kind === 'star') return S.open && !S.up ? 0.2 + (S.sus || 0) * 0.4 : 0.15; return c.v > 3 && !c.stop ? 0.25 + 0.45 * Math.min(1, c.d / S.D) : 0.15;
 }
 async function ended() {
   const my = ++token, k = S.kind; mode = 'after'; const me = S.cs.find(c => c.id === 0), out = m.finish(); $('joy').hidden = $('act').hidden = $('spec').hidden = true; speed = 1; const passed = me && !out.includes(0);
-  if (me) { say(passed ? (m.over ? 'Ganhaste!' : 'Passaste!') : 'Foste eliminado', 1800); passed ? G.snd.ok() : G.snd.bad(); } else say(m.over ? m.p(m.over.winners[0]).name + ' ganhou!' : 'Passam ' + m.alive.length, 1700);
-  await wait(G.debug.fast ? 300 : 2100); if (my !== token) return; was = {}; $('hud').hidden = true;
+  $('cord').hidden = $('dash').hidden = true; if (me) { if (passed || !me.seen) say(passed ? (m.over ? 'Ganhaste!' : 'Passaste!') : 'Foste eliminado', 1800); passed ? G.snd.ok() : 0; if (passed) st.burst(me.x, 2.2, me.z, GOLD, 60, 7, { flat: 1, size: 0.17, life: 1.8, g: 9 }); } else say(m.over ? m.p(m.over.winners[0]).name + ' ganhou!' : 'Passam ' + m.alive.length, 1700);
+  await wait(G.debug.fast ? 300 : 2500); if (my !== token) return; was = {}; $('hud').hidden = true;
   if (m.over) return end(); if (me && !passed) return bet(k); after(k, me);
 }
-const scoreOf = (k, id) => { const c = S.cs.find(c => c.id === id); if (k === 'race') return c.fin ? c.time.toFixed(1).replace('.', ',') + ' s' : 'fora'; if (k === 'star') return S.avg(c) + ' ms'; if (k === 'brake') return S.best(c) > 90 ? 'caiu' : S.best(c).toFixed(2).replace('.', ',') + ' m'; return c.out ? 'caiu' : 'em pé'; };
+const scoreOf = (k, id) => { const c = S.cs.find(c => c.id === id); if (k === 'light') return c.out ? 'sem corda' : Math.round(c.w * 100) + '% de corda'; if (k === 'bomb') return c.out ? 'rebentou' : c.held.toFixed(1).replace('.', ',') + ' s com ela'; if (k === 'press') return c.out ? 'esmagado' : 'inteiro'; if (k === 'star') return S.avg(c) + ' ms'; if (k === 'brake') return S.best(c) > 90 ? 'caiu' : S.best(c).toFixed(2).replace('.', ',') + ' m'; return ''; };
 const board = k => `<ul class="list">${S.ranking.map((id, i) => `<li class="${id === 0 ? 'me' : i >= S.q ? 'out' : ''}"><i class="dot" style="background:${hex(m.p(id).look.body)}"></i><span>${i + 1}. ${m.p(id).name}</span><em>${scoreOf(k, id)}</em></li>`).join('')}</ul>`;
 function after(k, me) {
   const my = token, next = () => { if (my === token) intro(); }, pos = S.ranking.indexOf(0) + 1;
-  show(`<section class="card wide"><h2>${me ? `Passaste em ${pos}.º` : `Restam ${m.alive.length}`}</h2>${board(k)}<div class="row"><span class="purse" style="background:#fff">Pote ${coins(m.pot)}</span>${me ? '' : '<button id="sk">Ver resultado já</button>'}<button class="go" id="nx">${m.kind === 'final' ? 'Ir a votos' : 'Próxima prova'}</button></div></section>`, { nx: next, sk: skip });
+  show(`<section class="card wide"><h2>${me ? `Passaste em ${pos}.º` : `Restam ${m.alive.length}`}</h2>${board(k)}<div class="row"><span class="purse" style="background:#fff">Pote ${coins(m.pot)}</span>${me ? '' : '<button id="sk">Ver resultado já</button>'}<button class="go" id="nx">${m.i === C.order.length - 1 ? 'Ir a votos' : 'Próxima prova'}</button></div></section>`, { nx: next, sk: skip });
   if (!me) setTimeout(next, 4000);
 }
 function skip() { token++; m.playOut(); $('hud').hidden = true; end(); }
@@ -139,7 +161,7 @@ function end() {
   token++; mode = 'menu'; $('hud').hidden = true; const o = m.over, me = o.winners.includes(0), solo = me && !o.split, c = m.coinsFor(0), my = m.bets.find(b => b.by === 0), had = G.SKINS.filter(owns).map(s => s.id), place = m.places[0];
   if (!free) { W.coins += c.prize + c.bets; W.pending = false; W.games++; if (me || place <= 3) W.finals += o.split ? 0 : 1; if (solo) W.wins++; if (me && o.split) W.splits++; W.best = W.best ? Math.min(W.best, solo ? 1 : o.split && me ? 3 : place) : solo ? 1 : o.split && me ? 3 : place; save(); }
   const fresh = G.SKINS.filter(s => owns(s) && !had.includes(s.id)), w = m.p(o.winners[0]);
-  mkLobby(); lobby.side = true; lobby.setCoins(2000); lobby.fill = me ? 0 : 200; const h = lobby.hero(me ? skin() : w.look); lobby.happy = true; if (me) { G.snd.win(); for (let i = 0; i < 4; i++) setTimeout(() => lobby && st.burst((i % 2 ? 2.5 : -2.5), 3, 0, [0xffc21a, 0xe8402c, 0x2f55e6, 0xfff1d6], 45, 7), i * 450); }
+  mkLobby(); lobby.side = true; lobby.setCoins(2000); lobby.fill = me ? 0 : 200; const h = lobby.hero(me ? skin() : w.look); lobby.happy = true; if (me) { G.snd.win(); for (let i = 0; i < 4; i++) setTimeout(() => lobby && st.burst((i % 2 ? 2.5 : -2.5), 3, 0, GOLD, 70, 8, { flat: 1, size: 0.18, life: 2.4, g: 8 }), i * 450); }
   const net = free ? 0 : c.prize + c.bets - C.entry - (my ? my.stake : 0), sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n));
   const order = m.players.map(p => p.id).sort((a, b) => m.places[a] - m.places[b]);
   show(`<section class="card low side"><h2>${solo ? 'O jackpot é teu!' : me ? 'Dividiram o jackpot' : o.split ? 'Os três finalistas dividiram o pote' : w.name + ' levou o jackpot'}</h2>${me ? '' : `<p>Ficaste em ${place}.º lugar.</p>`}
@@ -169,14 +191,14 @@ const read = () => { let mx = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft ||
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const raw = now - last; last = now; const dt = Math.min(0.1, Math.max(0, raw / 1000)); if (!document.hidden) st.quality(raw);
-  if (lobby) lobby.update(dt);
+  if (lobby) { lobby.update(dt); G.snd.mood(0.05, 'lobby'); }
   else if (S && view) {
-    if (mode === 'play' || mode === 'after') { acc += dt * (mode === 'play' ? speed * (G.debug.speed || 1) : 1); let n = 0; while (acc >= 1 / 60) { acc -= 1 / 60; if (++n > 60) { acc = 0; break; } S.step(1 / 60, mode === 'play' && inGame() ? { 0: read() } : {}); hitQ = false; events(); if (mode === 'play' && S.done) { ended(); break; } } }
-    view.update(Math.min(1, acc * 60), dt, focus()); if (!$('hud').hidden) hud();
+    slow = Math.max(0, slow - dt); if (hold > 0) hold -= dt; else if (mode === 'play' || mode === 'after') { acc += dt * (slow > 0 ? 0.4 : 1) * (mode === 'play' ? speed * (G.debug.speed || 1) : 1); let n = 0; while (acc >= 1 / 60) { acc -= 1 / 60; if (++n > 60) { acc = 0; break; } S.step(1 / 60, mode === 'play' && inGame() ? { 0: read() } : {}); hitQ = false; events(); if (mode === 'play' && S.done) { ended(); break; } } }
+    view.update(Math.min(1, acc * 60), hold > 0 ? 0 : dt * (slow > 0 ? 0.4 : 1), focus(), mode === 'hold' && !!ui.innerHTML); const tn = tension(); st.danger += ((tn > 0.55 ? (tn - 0.55) * 2.2 : 0) - st.danger) * Math.min(1, dt * 5); G.snd.mood(mode === 'play' ? tn : 0.1, S.kind); if (!$('hud').hidden) hud();
   }
   st.draw(dt); if (S && S.up === 'star' && !S.shown) S.shown = performance.now();
 }
-G.debug = { auto: 0, fast: false, speed: 1, state: () => ({ mode, m, S, W, st, speed }), W, home, skip };
+Object.assign(G.debug, { state: () => ({ mode, m, S, W, st, speed, lobby }), W, home, skip });
 let started = false; const start = d => { if (started) return; started = true; if (W.pending) { if (d && d.mid) W.coins += C.entry; W.pending = false; save(); } home(); requestAnimationFrame(frame); };
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ mid: W.pending }));
 Promise.race([document.fonts ? document.fonts.load("40px 'Bowlby One'").catch(() => {}) : 0, wait(1800)]).then(() => { if (hot && hot.ready) { hot.ready(start); setTimeout(() => start(hot.data), 1500); } else start(hot && hot.data); });

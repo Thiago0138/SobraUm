@@ -1,0 +1,3 @@
+// Uma só prova: quanto vale jogar melhor? node tests/duel.js press 3 1
+const fs=require('fs'),path=require('path');for(const f of['core','rounds','match'])(0,eval)(fs.readFileSync(path.join(__dirname,'../js/'+f+'.js'),'utf8'));
+const[,,k,n,q,N=250]=process.argv;for(const sk of[.2,.5,.9]){let w=0,T=[],pc=0;for(let s=0;s<N;s++){const r=new G.ROUNDS[k](Array.from({length:+n},(_,i)=>({id:i,bot:true,skill:i?.5:sk})),+q,G.rng(s*31+7));while(!r.done&&r.t<120)r.step(1/60,{});if(r.ranking.indexOf(0)<q)w++;T.push(r.t)}T.sort((a,b)=>a-b);console.log(k,'nível',sk,'passa',(100*w/N).toFixed(0)+'%','justo',(100*q/n).toFixed(0)+'%','duração',T[N>>1].toFixed(0))}

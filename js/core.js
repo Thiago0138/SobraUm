@@ -5,13 +5,13 @@ var G = globalThis.G || (globalThis.G = {});
 G.CFG = {
   players: 20,
   entry: 100,
-  passes: { race: 14, star: 9, bridge: 5, brake: 3, final: 1 },
-  order: ['race', 'star', 'bridge', 'brake', 'final'],
+  passes: { light: 14, star: 9, bomb: 5, brake: 3, press: 1 },
+  order: ['light', 'star', 'bomb', 'brake', 'press'],
   vote: true,              // voto secreto antes da final
   betMax: 50,
   startCoins: 500,
   dailyBonus: 200,
-  botSkill: { mean: 0.5, sd: 0.19, min: 0.05, max: 0.97 },
+  botSkill: { mean: 0.49, sd: 0.19, min: 0.05, max: 0.97 },
   searchSeconds: 7,
 };
 
@@ -40,7 +40,7 @@ G.shareOut = (total, parts) => {
 };
 
 // ---- Física dos bonecos (igual para toda a gente) ----
-const P = G.PHYS = { speed: 7.2, accel: 46, air: 20, grav: 26, jump: 9.5, r: 0.42, coyote: 0.1, buffer: 0.13 };
+const P = G.PHYS = { speed: 7.2, accel: 42, air: 20, grav: 26, jump: 9.5, r: 0.42, coyote: 0.1, buffer: 0.13 };
 G.body = (p, x, z) => ({ p, id: p.id, x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0, ground: true, air: 0, buf: 0, stun: 0, safe: 0, cd: 0, push: 0, land: 0, out: false, happy: false, px: x, py: 0, pz: z, pf: 0, ai: {} });
 G.keep = c => { c.px = c.x; c.py = c.y; c.pz = c.z; c.pf = c.face; };
 G.move = (c, inp, dt, floor, sx = 0, sz = 0, canJump = true) => {

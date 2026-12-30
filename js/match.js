@@ -26,7 +26,7 @@ G.Match = class {
     this.bets.push({ by, on, stake, alive: this.alive.length }); return true;
   }
   estimate(on, stake) { const n = this.alive.length, all = this.bets.concat({ by: -1, on, stake, alive: n }); return G.settleBets(all, on).pay.find(p => p.by === -1).coins; }
-  needsVote() { return C.vote && this.kind === 'final' && !this.votes; }
+  needsVote() { return C.vote && this.i === C.order.length - 1 && !this.votes; }
   vote(mine) { // true = dividir. Basta um querer jogar para haver final.
     this.votes = {}; for (const id of this.alive) { const p = this.p(id); this.votes[id] = p.bot ? this.r() < 0.85 - 0.45 * p.skill : !!mine; }
     if (this.alive.every(id => this.votes[id])) { this.alive.forEach(id => this.places[id] = 1); this.settle(this.alive); return true; } return false;

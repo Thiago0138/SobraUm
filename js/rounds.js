@@ -1,94 +1,70 @@
 // As cinco provas. Cada uma é uma simulação pura: step(dt, inputs) e, no fim, ranking (do melhor para o pior).
 {
 const { clamp, gauss, mod, body, keep, move, separate, knock, PHYS } = G;
-const NONE = {};
+const NONE = {}, TAU = Math.PI * 2;
 const rankBy = (cs, f) => cs.slice().sort((a, b) => f(a) - f(b)).map(c => c.id);
-
-// 1. Corrida ---------------------------------------------------------------
-const SECTIONS = {
-  walls: (d, r) => ({ len: 27, floors: [[-7, 7, 0, 27]], obs: [6, 13, 20].map((o, i) => ({ k: 'wall', d: d + o, w: 3.6, a: 3.1, s: 1.15 + 0.2 * i + r() * 0.2, f: r() * 6.28, two: true })) }),
-  sweep: (d, r) => { const s = r() < 0.5 ? 1 : -1; return { len: 31, floors: [[-7, 7, 0, 31]], obs: [8.5, 22.5].map((o, i) => ({ k: 'sweep', d: d + o, x: 0, R: 6.7, w: (1.5 + 0.25 * i) * (i ? -s : s), a: r() * 3 })) }; },
-  gaps: () => ({ len: 29, floors: [[-7, 7, 0, 6], [-6, 6, 9.3, 14], [-5, 5, 17.6, 22], [-7, 7, 25.6, 29]], obs: [] }),
-  balls: (d, r) => ({ len: 28, floors: [[-7, 7, 0, 3], [-4.2, 4.2, 3, 25], [-7, 7, 25, 28]], obs: [7.5, 14, 20.5].map((o, i) => ({ k: 'ball', d: d + o, a: 4.4, s: 1.7 + 0.2 * i, f: r() * 6.28, r: 1.1 })) }),
-  planks: () => ({ len: 24, floors: [[-7, 7, 0, 3.5], ...[-4.6, 0, 4.6].map(x => [x - 0.95, x + 0.95, 3.5, 20]), [-7, 7, 20, 24]], obs: [] }),
+const angle = a => mod(a + Math.PI, TAU) - Math.PI;
+// Empurrão em frente: curto, com espera, e só apanha quem estiver mesmo à frente
+const shove = (c, cs, pow, cd = 1) => {
+  c.cd = cd; c.cdMax = cd; c.push = 0.28; c.shove = true; const fx = Math.sin(c.face), fz = -Math.cos(c.face); c.vx += fx * 2.5; c.vz += fz * 2.5; let n = 0;
+  for (const o of cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.75 && (dx * fx + dz * fz) / (d || 1) > 0.45 && knock(o, fx * pow, 2.6, fz * pow, 0.32)) n++; }
+  return n;
 };
-class Race {
+const ringStart = (o, R) => o.map((p, i) => { const k = Math.PI / 2 + i * TAU / o.length, c = body(p, Math.cos(k) * R, Math.sin(k) * R); c.face = c.pf = Math.atan2(-c.x, c.z); return c; });
+const meFirst = (ps, r) => { const o = G.shuffle(ps, r), h = o.findIndex(p => !p.bot); if (h > 0) [o[h], o[0]] = [o[0], o[h]]; return o; };
+
+// 1. Dentro da luz ------------------------------------------------------------
+// Às escuras a corda gasta-se. Só a luz a segura, e a luz foge, encolhe e apaga-se.
+class Light {
   constructor(ps, q, r) {
-    this.kind = 'race'; this.q = q; this.r = r; this.t = 0; this.done = false; this.fin = [];
-    const kinds = G.shuffle(['walls', 'sweep', 'gaps', 'balls', 'planks'], r); kinds.push(kinds[Math.floor(r() * 4)]);
-    this.floors = [[-7, 7, -8, 16]]; this.obs = []; this.gaps = []; this.secs = []; let d = 16;
-    for (const k of kinds) {
-      const s = SECTIONS[k](d, r); this.secs.push({ k, d0: d, d1: d + s.len });
-      s.floors.forEach((f, i) => { this.floors.push([f[0], f[1], f[2] + d, f[3] + d]); if (k === 'gaps' && i) this.gaps.push([s.floors[i - 1][3] + d, f[2] + d]); });
-      this.obs.push(...s.obs); d += s.len;
-    }
-    this.goal = d + 10; this.floors.push([-7, 7, d, d + 24]);
-    const spots = G.shuffle(ps, r); const h = spots.findIndex(p => !p.bot); if (h >= 0) [spots[h], spots[4]] = [spots[4], spots[h]];
-    this.cs = spots.map((p, i) => body(p, (i % 10 - 4.5) * 1.3, i < 10 ? 0 : 1.6));
-    this.cs.forEach(c => { c.cp = 0; c.back = 0; c.ai = { lane: c.x, th: r() * 0.2, slow: 0, go: Math.max(0.02, 0.28 - 0.18 * c.p.skill + gauss(r) * 0.06) }; });
-    this.floor = (x, z) => { const D = -z; for (const f of this.floors) if (D >= f[2] && D <= f[3] && x >= f[0] - 0.12 && x <= f[1] + 0.12) return 0; return -999; };
+    this.kind = 'light'; this.q = q; this.r = r; this.t = 0; this.done = false; this.R = 12.5; this.fell = [];
+    this.cs = ringStart(meFirst(ps, r), 7.2);
+    for (const c of this.cs) { c.w = 1; c.ai = { th: 0, ox: 0, oz: 0, at: r() * 0.4, seen: [] }; }
+    this.L = [{ x: 0, z: 0, tx: 0, tz: 0, r: 5.6, on: 1, v: 0, w: 1.5 }, { x: 0, z: 0, tx: 0, tz: 0, r: 0, on: 0, v: 0, w: 0 }];
+    for (const l of this.L) { l.px = l.x; l.pz = l.z; l.pr = l.r; } this.hist = []; this.dark = 0; this.nextDark = 15 + r() * 3; this.split = false; this.floor = (x, z) => Math.hypot(x, z) <= this.R + 1 ? 0 : -999;
   }
-  wallX(o, t) { const s = Math.sin(o.f + t * o.s) * o.a; return [-3.7 + s, 3.7 + s]; }
-  ballX(o, t) { return Math.sin(o.f + t * o.s) * o.a; }
+  size() { return Math.max(1.55, 5.6 - this.t * 0.082); }
+  spot(from, min, max) { const r = this.r; for (let i = 0; i < 30; i++) { const a = r() * TAU, d = Math.sqrt(r()) * (this.R - 2.4), x = Math.cos(a) * d, z = Math.sin(a) * d, k = Math.hypot(x - from.x, z - from.z); if (k >= min && k <= max) return [x, z]; } return [-from.x * 0.6, -from.z * 0.6]; }
+  lit(c) { return this.L.some(l => l.on > 0.5 && Math.hypot(c.x - l.x, c.z - l.z) < l.r); }
   think(c, dt) {
-    const a = c.ai, s = c.p.skill, r = this.r, D = -c.z, e = 1 - s;
-    if (this.t < a.go) return NONE;
-    if (D > this.goal + 2) return { mx: 0, mz: D < this.goal + 4 + (c.id % 5) ? -0.6 : 0 };
-    let mz = -1, hit = false; a.th -= dt;
-    const sec = this.secs.find(q => D + 3 >= q.d0 && D < q.d1), key = sec ? sec.d0 + '/' + c.falls : '-';
-    if (a.key !== key) { a.key = key; a.err = gauss(r) * (0.05 + 0.3 * e); a.lane = sec && sec.k === 'planks' ? [-4.6, 0, 4.6].sort((p, q) => Math.abs(p - c.x) - Math.abs(q - c.x))[r() < 0.72 ? 0 : 1] : clamp(c.x + gauss(r) * 2, -5, 5); a.w = r() * 6; }
-    if (sec && sec.k === 'balls') a.lane = clamp(a.lane, -2.4, 2.4);
-    if (sec && sec.k === 'gaps') a.lane = clamp(a.lane, -4, 4);
-    let gx = a.lane, wob = Math.sin(this.t * 2.1 + a.w) * e * (sec && sec.k === 'planks' ? 0.85 : 0.5);
-    const n = this.obs.find(o => o.d > D - 0.6 && o.d - D < 9);
-    if (n && n.k === 'wall') {
-      const near = n.d - D;
-      if (a.th <= 0) {
-        a.th = 0.1 + 0.25 * e; const xs = this.wallX(n, this.t + Math.max(0, near - 1) / PHYS.speed + a.err); let best = 1e9;
-        for (let x = -6.3; x <= 6.3; x += 0.7) { const cl = Math.min(...xs.map(b => Math.abs(b - x))); const cost = Math.abs(x - c.x) + (cl < n.w / 2 + 0.55 ? 40 : 0); if (cost < best) { best = cost; a.gx = x; } }
-      }
-      gx = a.gx ?? gx; if (near < 1.9 && near > 0 && Math.abs(gx - c.x) > 0.9) mz = -0.25;
-    } else if (n && n.k === 'ball') {
-      const near = n.d - D; if (near > 0.9 && near < 3.4) { const bx = this.ballX(n, this.t + near / PHYS.speed + a.err); if (Math.abs(bx - c.x) < 1.75 && a.slow < 1.4) { mz = near < 2.2 ? 0 : -0.5; a.slow += dt; } } else a.slow = 0;
-    }
-    for (const o of this.obs) if (o.k === 'sweep' && Math.abs(o.d - D) < 8.4) {
-      const x = c.x - o.x, z = c.z + o.d, R = Math.hypot(x, z);
-      if (R < 2.2) gx = x >= 0 ? 3 : -3; else if (Math.abs(c.x) < 2 && D < o.d) gx = c.x >= 0 ? 3 : -3;
-      if (R < o.R + 0.7) { const tti = this.tti(o, x, z); if (tti > 0.5) a.arm = 0.36 + gauss(r) * (0.02 + 0.13 * e); if (tti < (a.arm ?? 0.36) && tti > 0.02) hit = true; }
-    }
-    for (const g of this.gaps) { const k = g[0] - D; if (k > -1 && k < 5) { if (a.gap !== g[0] + '/' + c.falls) { a.gap = g[0] + '/' + c.falls; a.at = 0.75 + gauss(r) * (0.15 + 0.75 * e); } if (k < a.at) hit = true; } }
-    return { mx: clamp((gx + wob - c.x) * 1.6, -1, 1), mz, hit: hit && c.ground || hit && c.air < 0.1 };
+    const a = c.ai, s = c.p.skill, r = this.r, e = 1 - s; a.th -= dt;
+    const old = this.hist[Math.max(0, this.hist.length - 1 - Math.floor((0.1 + 0.42 * e) * 60))]; if (!old) return NONE;
+    if (a.th <= 0) { a.th = 0.5 + r() * 0.9; const k = 0.25 + 0.5 * e; a.ox = gauss(r) * k; a.oz = gauss(r) * k; a.lazy = r() < 0.05 + 0.13 * e ? 0.35 + r() * 0.4 : 0; }
+    a.lazy = Math.max(0, (a.lazy || 0) - dt); if (a.lazy) return NONE;
+    let b = null, bd = 1e9; for (const l of old) if (l.on > (s > 0.45 ? 0.05 : 0.3)) { const n = this.cs.reduce((k, o) => k + (!o.out && o !== c && Math.hypot(o.x - l.x, o.z - l.z) < l.r ? 1 : 0), 0), d = Math.hypot(l.x - c.x, l.z - c.z) + Math.max(0, n - l.r * l.r * 2.2) * 0.9 * s; if (d < bd) { bd = d; b = l; } }
+    if (!b) return { mx: -c.x * 0.08, mz: -c.z * 0.08 };
+    const lead = 0.35 * s, k = b.r * 0.45; let gx = b.x + b.vx * lead + a.ox * k, gz = b.z + b.vz * lead + a.oz * k, hit = false;
+    let mx = (gx - c.x) * 1.7, mz = (gz - c.z) * 1.7;
+    if (c.cd <= 0) for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.5 && Math.abs(angle(Math.atan2(dx, -dz) - c.face)) < 0.7 && r() < 0.012 + 0.03 * s + (b.r < 3 ? 0.03 : 0)) { hit = true; break; } }
+    return { mx: clamp(mx, -1, 1), mz: clamp(mz, -1, 1), hit };
   }
-  tti(o, x, z) { const f = Math.atan2(z, x), A = o.a + o.w * this.t; return (o.w > 0 ? mod(f - A, Math.PI) : mod(A - f, Math.PI)) / Math.abs(o.w); }
   step(dt, inputs) {
-    this.t += dt;
+    this.t += dt; const r = this.r, R = this.size();
+    for (const l of this.L) { l.px = l.x; l.pz = l.z; l.pr = l.r; }
+    if (!this.done) {
+      if (!this.split && this.t > 24) { this.split = true; const l = this.L[1]; l.x = l.px = this.L[0].x; l.z = l.pz = this.L[0].z; l.on = 1; l.r = R * 0.8; l.w = 0; }
+      if (this.dark > 0) { this.dark -= dt; if (this.dark <= 0) this.nextDark = this.t + 7 + r() * 4; }
+      else if (this.t > this.nextDark) { this.dark = 1.5; this.blackout = true; for (const l of this.L) if (l.on) { [l.x, l.z] = this.spot(l, 6, 13); l.px = l.x; l.pz = l.z; l.tx = l.x; l.tz = l.z; l.w = 1.2; l.v = 0; } }
+      this.L.forEach((l, i) => {
+        if (i && !this.split) return; l.on = this.dark > 0 ? (this.dark > 0.75 ? 0 : 0.22) : Math.min(1, Math.max(l.on, 0.3) + dt * 6); // antes de acender vê-se um brilho fraco
+        l.r += ((this.split ? R * 0.8 : R) - l.r) * Math.min(1, dt * 1.5); if (this.dark > 0) { l.vx = l.vz = 0; return; }
+        l.w -= dt; const dx = l.tx - l.x, dz = l.tz - l.z, d = Math.hypot(dx, dz), vm = Math.min(6.3, 2.9 + this.t * 0.055);
+        if (l.w <= 0 && d < 0.4) { [l.tx, l.tz] = this.spot(l, 3, 11); l.w = r() < 0.35 ? 0 : 0.3 + r() * 0.8; if (r() < 0.25) l.fake = 0.35 + r() * 0.4; }
+        if (l.fake > 0) { l.fake -= dt; if (l.fake <= 0) [l.tx, l.tz] = this.spot(l, 3, 9); } // muda de ideias a meio
+        const want = l.w > 0 && d < 0.4 ? 0 : Math.min(vm, d * 3); l.v += clamp(want - l.v, -14 * dt, 9 * dt); l.vx = d > 0.01 ? dx / d * l.v : 0; l.vz = d > 0.01 ? dz / d * l.v : 0; l.x += l.vx * dt; l.z += l.vz * dt;
+      });
+    }
+    this.hist.push(this.L.map(l => ({ x: l.x, z: l.z, r: l.r, on: l.on, vx: l.vx || 0, vz: l.vz || 0 }))); if (this.hist.length > 60) this.hist.shift();
+    const drain = 1 / Math.max(3.6, 7.5 - this.t * 0.055);
     for (const c of this.cs) {
-      keep(c); c.falls = c.falls || 0;
-      if (c.back > 0) { c.back -= dt; if (c.back <= 0) { c.x = clamp(c.lx || 0, -4, 4); if (c.cp > 0 && this.floor(c.x, -c.cp) < -99) c.x = 0; c.z = -c.cp; c.y = 2.2; c.vx = c.vy = c.vz = 0; c.stun = 0; c.safe = 0.9; c.ground = false; keep(c); } continue; }
-      const inp = c.fin ? this.think(c, dt) : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE;
-      move(c, inp, dt, this.floor);
-      if (c.fin && c.z < -this.goal - 1.5) c.happy = true;
-      if (c.y < -9) { c.falls++; c.back = 0.35; c.lx = c.x; continue; }
-      const D = -c.z; if (c.z > 7) { c.z = 7; c.vz = 0; }
-      for (const s of this.secs) if (c.ground && D > s.d0 + 0.5 && s.d0 + 0.5 > c.cp) c.cp = s.d0 + 0.5;
-      for (const o of this.obs) this.hit(c, o, D, dt);
-      if (!c.fin && D >= this.goal) { c.fin = this.fin.length + 1; c.time = this.t; this.fin.push(c.id); }
+      keep(c); if (c.out) { move(c, NONE, dt, this.floor); continue; }
+      const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE; move(c, inp, dt, this.floor, 0, 0, false); const d = Math.hypot(c.x, c.z); if (d > this.R) { c.x *= this.R / d; c.z *= this.R / d; }
+      if (this.done) continue; if (inp.hit && c.cd <= 0 && c.stun <= 0) shove(c, this.cs, 6.4);
+      c.lit = this.lit(c); if (this.t > 1.5) c.w = clamp(c.w + (c.lit ? 0.055 : -drain) * dt, 0, 1);
+      if (c.w <= 0) { c.out = c.dead = true; this.fell.push(c.id); if (this.cs.length - this.fell.length <= this.q) break; }
     }
     separate(this.cs);
-    if (!this.done && (this.fin.length >= this.q || this.t > 100)) { this.done = true; const rest = this.cs.filter(c => !c.fin); this.ranking = this.fin.concat(rankBy(rest, c => c.z)); }
-  }
-  hit(c, o, D, dt) {
-    if (Math.abs(o.d - D) > 8) return;
-    if (o.k === 'wall') {
-      if (c.y > 2.6) return; const xs = this.wallX(o, this.t), v = Math.cos(o.f + this.t * o.s) * o.a * o.s, hw = o.w / 2 + PHYS.r, hd = 0.5 + PHYS.r;
-      for (const x of xs) { const dx = c.x - x, dz = c.z + o.d; if (Math.abs(dx) < hw && Math.abs(dz) < hd) { const px = hw - Math.abs(dx), pz = hd - Math.abs(dz); if (px < pz) { c.x += Math.sign(dx) * px; c.vx = Math.sign(dx) * Math.max(0, v * Math.sign(dx)); } else { c.z += Math.sign(dz) * pz; c.vz = 0; c.x += v * dt * 0.5; } } }
-    } else if (o.k === 'sweep') {
-      const x = c.x - o.x, z = c.z + o.d, R = Math.hypot(x, z);
-      if (R < 0.7 + PHYS.r) { const k = (0.7 + PHYS.r) / (R || 0.01); c.x = o.x + x * k; c.z = -o.d + z * k; }
-      if (c.y < 0.55 && R < o.R + 0.3) { const A = o.a + o.w * this.t, off = Math.abs(-x * Math.sin(A) + z * Math.cos(A)); if (off < 0.5) { const s = Math.sign(o.w), tx = -z / R * s, tz = x / R * s; knock(c, tx * 8.5, 4.5, tz * 8.5, 0.55); } }
-    } else if (o.k === 'ball') {
-      const bx = this.ballX(o, this.t), dx = c.x - bx, dz = c.z + o.d; if (c.y < 2 && Math.hypot(dx, dz) < o.r + PHYS.r * 0.75) { const v = Math.cos(o.f + this.t * o.s) * o.a * o.s; knock(c, Math.sign(v || 1) * 9, 4.5, dz > 0 ? 3 : -1, 0.5); }
-    }
+    if (!this.done && (this.cs.length - this.fell.length <= this.q || this.t > 90)) { this.done = true; const live = this.cs.filter(c => !c.out).sort((a, b) => b.w - a.w); live.slice(this.q).forEach(c => c.out = c.dead = true); live.slice(0, this.q).forEach(c => c.happy = true); this.ranking = live.map(c => c.id).concat(this.fell.slice().reverse()); }
   }
 }
 
@@ -136,47 +112,55 @@ class Star {
   end() { this.done = true; this.open = false; this.cs.forEach(c => c.tie = this.r()); this.ranking = rankBy(this.cs, c => c.res.reduce((a, b) => a + b, 0) + c.tie * 0.5); this.ranking.forEach((id, i) => { const c = this.cs.find(c => c.id === id); if (i >= this.q) { c.drop = true; c.out = true; } else c.happy = true; }); }
 }
 
-// 3. Ponte bamba (equilíbrio e empurrões) -------------------------------------
-class Bridge {
+// 3. Bomba às costas -------------------------------------------------------------
+// Quem tem a bomba quando ela rebenta, sai. Passa-se com um toque.
+class Bomb {
   constructor(ps, q, r) {
-    this.kind = 'bridge'; this.q = q; this.r = r; this.t = 0; this.done = false; this.W = 3.3; this.L = 12; this.tilt = this.ptilt = 0; this.f = [r() * 6.28, r() * 6.28]; this.fell = []; this.hist = [];
-    this.half = 12; this.warn = 0; this.nextDrop = 13;
-    const o = G.shuffle(ps, r), n = o.length; this.cs = o.map((p, i) => { const c = body(p, (i % 2 ? 1 : -1) * 1.1, (i - (n - 1) / 2) * 2.1); c.ai = { th: 0, gx: 0, gz: c.z, aim: 0 }; return c; });
-    this.floor = (x, z) => Math.abs(z) <= this.half && Math.abs(x) <= this.W ? -x * Math.sin(this.tilt) : -999;
+    this.kind = 'bomb'; this.q = q; this.r = r; this.t = 0; this.done = false; this.R = 9.5; this.fell = []; this.bombs = []; this.wait = 1.4;
+    this.cs = ringStart(meFirst(ps, r), 6); for (const c of this.cs) { c.held = 0; c.im = 0; c.ai = { th: r() * 0.1, dx: 0, dz: 0 }; }
+    this.posts = [0, 1, 2, 3].map(i => ({ x: Math.cos(i * Math.PI / 2 + 0.785) * 4.6, z: Math.sin(i * Math.PI / 2 + 0.785) * 4.6, r: 0.95 })); this.floor = () => 0;
   }
-  amp() { return Math.min(0.42, 0.07 + this.t * 0.0062); }
+  arm() {
+    const need = this.cs.length - this.fell.length - this.q, n = need >= 3 ? 2 : 1, live = G.shuffle(this.cs.filter(c => !c.out), this.r);
+    this.bombs = live.slice(0, n).map((c, i) => { const f = 9.5 + this.r() * 4.5 + i * 1.2; return { on: c.id, f, max: f, tag: 1.1, last: null }; }); this.fresh = true; for (const c of this.cs) c.im = 0;
+  }
+  bombOf(c) { return this.bombs.find(b => b.on === c.id); }
   think(c, dt) {
-    const a = c.ai, s = c.p.skill, r = this.r, e = 1 - s; a.th -= dt; a.aim -= dt;
-    const lag = Math.floor((0.05 + 0.3 * e) * 60), T = this.hist[Math.max(0, this.hist.length - 1 - lag)] || 0;
-    if (a.th <= 0) { a.th = 0.35 + r() * 0.8; a.gx = gauss(r) * (0.25 + 0.75 * e); const lim = Math.max(0.6, this.half - 1.7); a.gz = clamp(c.z * 0.85 + gauss(r) * 1.6, -lim, lim); a.lapse = r() < 0.03 + 0.1 * e ? 0.4 + r() * 0.4 : 0; }
-    a.lapse = Math.max(0, (a.lapse || 0) - dt); if (a.lapse > 0) return NONE;
-    const lim = this.half - (this.warn > 0 ? 2.6 : 0.5); if (Math.abs(c.z) > lim) a.gz = Math.sign(c.z) * (lim - 1);
-    let mx = (a.gx - c.x) * 1.5 - T * 2.15 * (0.75 + 0.25 * s), mz = (a.gz - c.z) * 1.2, hit = false;
-    if (c.cd <= 0 && a.aim <= 0) {
-      let b = null, bd = 1.75; for (const o of this.cs) if (o !== c && !o.out && o.y > -0.5) { const d = Math.hypot(o.x - c.x, o.z - c.z); if (d < bd) { bd = d; b = o; } }
-      if (b) { const wx = b.x - c.x, wz = b.z - c.z, risk = Math.abs(b.x) + 0.5 * Math.sign(b.x * wx); if (risk > 1.1 + 0.6 * r()) { mx = wx * 1.6; mz = wz * 1.6; const f = Math.atan2(wx, -wz), er = Math.abs(mod(f - c.face + Math.PI, 6.2832) - Math.PI); if (er < 0.7) { hit = r() < 0.12 + 0.2 * s; if (hit) a.aim = 0.8 + r() * 2.2 * (1.3 - s); } } }
+    const a = c.ai, s = c.p.skill, e = 1 - s, r = this.r, mine = this.bombOf(c); a.th -= dt; a.hold = Math.max(0, (a.hold || 0) - dt);
+    if (a.th > 0) return { mx: a.dx, mz: a.dz };
+    a.th = 0.06 + 0.16 * e; const live = this.cs.filter(o => !o.out && o !== c); let gx = 0, gz = 0, hit = false;
+    if (mine) {
+      if (!live.length) return NONE; let b = null, bd = 1e9; for (const o of live) if (!this.bombOf(o)) { const d = Math.hypot(o.x - c.x, o.z - c.z) + (o.im > 0 ? 6 : 0) - (o.stun > 0 ? 2 : 0) + (o.id === a.aim ? -0.8 : 0); if (d < bd) { bd = d; b = o; } }
+      if (!b) return NONE; a.aim = b.id; const d = Math.hypot(b.x - c.x, b.z - c.z), k = clamp(d / 9, 0, 0.55) * (0.3 + 0.7 * s); gx = b.x + b.vx * k - c.x + gauss(r) * e * 0.8; gz = b.z + b.vz * k - c.z + gauss(r) * e * 0.8;
+      hit = c.cd <= 0 && d < 3.1 && Math.abs(angle(Math.atan2(gx, -gz) - c.face)) < 0.35 && r() < 0.35 + 0.5 * s;
+    } else {
+      const hs = this.bombs.map(b => this.cs.find(o => o.id === b.on)).filter(Boolean), near = Math.min(99, ...hs.map(h => Math.hypot(h.x - c.x, h.z - c.z)));
+      if (near > 6.5 + 2 * s) { if (a.hold <= 0) { a.hold = 0.7 + r(); const k = r() * TAU; a.wx = Math.cos(k) * 5.5; a.wz = Math.sin(k) * 5.5; } gx = (a.wx - c.x) * 0.4; gz = (a.wz - c.z) * 0.4; }
+      else { let best = -1e9; const off = r() * 0.4; for (let i = 0; i < 14; i++) { const k = i * TAU / 14 + off, x = c.x + Math.cos(k) * 2.4, z = c.z + Math.sin(k) * 2.4; let v = gauss(r) * e * 1.7; for (const h of hs) v += Math.min(8, Math.hypot(x - h.x - h.vx * 0.25 * s, z - h.z - h.vz * 0.25 * s)); const d = Math.hypot(x, z); if (d > this.R - 0.8) v -= (d - this.R + 0.8) * 4; for (const p of this.posts) { const q = Math.hypot(x - p.x, z - p.z); if (q < p.r + 0.6) v -= 3; } v += (Math.cos(k) * a.dx + Math.sin(k) * a.dz) * 0.5; if (v > best) { best = v; gx = Math.cos(k); gz = Math.sin(k); } }
+        hit = c.cd <= 0 && near < 2.3 && r() < 0.15 + 0.6 * s; }
     }
-    return { mx: clamp(mx, -1, 1), mz: clamp(mz, -1, 1), hit };
+    const m = Math.hypot(gx, gz); if (m > 1) { gx /= m; gz /= m; } a.dx = gx; a.dz = gz; return { mx: gx, mz: gz, hit };
   }
   step(dt, inputs) {
-    this.t += dt; this.ptilt = this.tilt; this.phalf = this.half;
-    const A = this.done ? 0.05 : this.amp(); this.tilt += ((Math.sin(this.f[0] + this.t * 1.25) * 0.72 + Math.sin(this.f[1] + this.t * 2.05) * 0.38) * A - this.tilt) * Math.min(1, dt * 5); this.hist.push(this.tilt);
-    if (!this.done && this.half > 2.1) { if (this.warn > 0) { this.warn -= dt; if (this.warn <= 0) { this.half -= 2; this.nextDrop = this.t + 3.6; } } else if (this.t > this.nextDrop) this.warn = 1.6; }
+    this.t += dt;
+    if (!this.done && !this.bombs.length) { this.wait -= dt; if (this.wait <= 0) this.arm(); }
     for (const c of this.cs) {
-      keep(c); if (c.gone) continue;
-      const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE;
-      move(c, inp, dt, this.floor, c.ground ? this.tilt * 15.5 : 0, 0, false);
-      if (inp.hit && c.cd <= 0 && c.stun <= 0 && c.y > -0.8 && !this.done) {
-        c.cd = 1.15; c.push = 0.28; c.shove = true; const fx = Math.sin(c.face), fz = -Math.cos(c.face);
-        for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 1.8 && (dx * fx + dz * fz) / (d || 1) > 0.45) knock(o, fx * 6.6, 2.4, fz * 6.6, 0.3); }
-      }
-      if (!this.done && !c.out && c.y < -2.2) { c.out = true; this.fell.push(c.id); if (this.cs.length - this.fell.length <= this.q) this.finish(); }
-      if (c.y < -40) c.gone = true;
+      keep(c); if (c.out) continue; const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE, mine = this.bombOf(c); c.im = Math.max(0, c.im - dt); c.dash = Math.max(0, (c.dash || 0) - dt); c.bomb = !!mine; if (mine) c.held += dt;
+      if (inp.hit && c.cd <= 0 && c.stun <= 0 && !this.done) { c.dash = 0.2; c.cdMax = c.cd = mine ? 1.25 : 1.9; const m = Math.hypot(inp.mx || 0, inp.mz || 0); c.dx = m > 0.2 ? inp.mx / m : Math.sin(c.face); c.dz = m > 0.2 ? inp.mz / m : -Math.cos(c.face); c.dashed = true; }
+      move(c, inp, dt, this.floor, 0, 0, false); if (c.dash > 0 && c.stun <= 0) { c.vx = c.dx * 14; c.vz = c.dz * 14; } else if (mine && c.stun <= 0) { c.x += c.vx * 0.1 * dt; c.z += c.vz * 0.1 * dt; }
+      const d = Math.hypot(c.x, c.z); if (d > this.R) { c.x *= this.R / d; c.z *= this.R / d; }
+      for (const p of this.posts) { const dx = c.x - p.x, dz = c.z - p.z, q = Math.hypot(dx, dz), m = p.r + PHYS.r; if (q < m) { c.x = p.x + dx / (q || 1) * m; c.z = p.z + dz / (q || 1) * m; } }
     }
-    separate(this.cs);
-    if (!this.done && this.t > 75) { const live = this.cs.filter(c => !c.out).sort((a, b) => Math.abs(b.x) - Math.abs(a.x)); while (this.cs.length - this.fell.length > this.q) { const c = live.shift(); c.out = true; this.fell.push(c.id); } this.finish(); }
+    if (!this.done) for (const b of this.bombs) {
+      b.tag = Math.max(0, b.tag - dt); b.f -= dt; const h = this.cs.find(c => c.id === b.on);
+      if (b.tag <= 0 && h.stun <= 0) for (const o of this.cs) if (o !== h && !o.out && o.im <= 0 && !this.bombOf(o) && Math.hypot(o.x - h.x, o.z - h.z) < (h.dash > 0 ? 1.3 : 1.05)) { b.on = o.id; b.tag = 0.45; b.passed = [h.id, o.id]; h.im = 1.5; const d = Math.hypot(o.x - h.x, o.z - h.z) || 1; o.dash = 0; o.vx = (o.x - h.x) / d * 3; o.vz = (o.z - h.z) / d * 3; o.stun = 0.5; if (b.f < 1.6) b.f = 1.6; break; } // quem recebe tem sempre tempo de reagir
+      if (b.f <= 0) this.blow(b);
+    }
+    this.bombs = this.bombs.filter(b => !b.gone); if (!this.done && !this.bombs.length && this.wait <= 0) this.wait = 2.1;
+    separate(this.cs); if (!this.done && this.cs.length - this.fell.length <= this.q) this.finish();
   }
-  finish() { this.done = true; const live = this.cs.filter(c => !c.out); live.forEach(c => c.happy = true); this.ranking = rankBy(live, c => Math.abs(c.x)).concat(this.fell.slice().reverse()); }
+  blow(b) { b.gone = true; const h = this.cs.find(c => c.id === b.on); h.out = h.boom = true; h.bomb = false; this.fell.push(h.id); this.bang = { x: h.x, z: h.z }; for (const o of this.cs) if (o !== h && !o.out) { const dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz) || 1; if (d < 3.6) knock(o, dx / d * 9, 5, dz / d * 9, 0.6); } }
+  finish() { this.done = true; this.bombs = []; const live = this.cs.filter(c => !c.out); live.forEach(c => { c.happy = true; c.bomb = false; }); this.ranking = rankBy(live, c => c.held).concat(this.fell.slice().reverse()); }
 }
 
 // 4. Travar na borda ----------------------------------------------------------
@@ -207,38 +191,48 @@ class Brake {
   end() { this.done = true; this.ranking = rankBy(this.cs, c => { const s = c.res.slice().sort((a, b) => a - b); return s[0] * 1e4 + s[1] * 10 + s[2] * 0.01 + this.r() * 1e-6; }); this.ranking.forEach((id, i) => { const c = this.cs.find(c => c.id === id); if (i < this.q) c.happy = true; else c.out = true; }); }
 }
 
-// 5. Final: o braço ------------------------------------------------------------
-class Final {
+// 5. A prensa ----------------------------------------------------------------------
+// A prensa cai de poucos em poucos segundos. Só os buracos salvam, e são cada vez menos.
+class Press {
   constructor(ps, q, r) {
-    this.kind = 'final'; this.q = q; this.r = r; this.t = 0; this.done = false; this.R = 6.6; this.arm = 6.4; this.a = this.pa = Math.floor(r() * 3) * Math.PI / 3; this.dir = r() < 0.5 ? 1 : -1; this.w = 0; this.flip = 11 + r() * 4; this.fell = []; this.drops = [17, 30]; this.warn = 0;
-    this.cs = ps.map(p => { const c = body(p, 0, 0); c.ai = { arm: 0.36 }; return c; });
-    // lugares repartidos por igual, com a pessoa mais perto da câmara
-    let n = 1; for (const c of this.cs) { const k = Math.PI / 2 + (!c.p.bot ? 0 : (this.cs.some(o => !o.p.bot) ? n++ : n++ - 1)) * 2 * Math.PI / this.cs.length; c.x = c.px = Math.cos(k) * 3.4; c.z = c.pz = Math.sin(k) * 3.4; c.face = Math.atan2(-c.x, c.z); }
-    this.floor = (x, z) => Math.hypot(x, z) <= this.R ? 0 : -999;
+    this.kind = 'press'; this.q = q; this.r = r; this.t = 0; this.done = false; this.R = 8; this.fell = []; this.n = -1; this.h = this.ph = 1; this.state = 'rest'; this.clock = 1.2; this.holes = [];
+    this.cs = ringStart(meFirst(ps, r), 3); for (const c of this.cs) c.ai = { th: 0, ox: 0, oz: 0 }; this.floor = () => 0;
   }
-  tti(x, z) { const f = Math.atan2(z, x); return (this.w > 0 ? mod(f - this.a, Math.PI) : mod(this.a - f, Math.PI)) / Math.max(0.3, Math.abs(this.w)); }
+  aim() {
+    const r = this.r, live = this.cs.filter(c => !c.out).length, n = ++this.n; this.state = 'show'; this.clock = this.dur = Math.max(1.2, 2.5 - n * 0.27); this.fresh = true;
+    const count = n < 3 ? live : n < 5 ? Math.max(1, live - (n === 3 ? 1 : 0)) : 1, s = Math.max(0.3, 0.92 - n * 0.09), cx = this.cs.filter(c => !c.out).reduce((a, c) => a + c.x / live, 0), cz = this.cs.filter(c => !c.out).reduce((a, c) => a + c.z / live, 0); this.holes = [];
+    for (let i = 0; i < count; i++) { let x, z, k = 0; do { const a = r() * TAU, d = Math.sqrt(r()) * 6; x = Math.cos(a) * d; z = Math.sin(a) * d; } while (k++ < 60 && (this.holes.some(h => Math.hypot(h.x - x, h.z - z) < 3) || Math.hypot(x - cx, z - cz) < Math.min(6, (this.dur - 0.2) * 5.6) || Math.hypot(x - cx, z - cz) > (this.dur - 0.2) * 7.6)); const a = r() * TAU, v = n < 3 ? 0 : 0.8 + 0.25 * n; this.holes.push({ x, z, px: x, pz: z, s, vx: Math.cos(a) * v, vz: Math.sin(a) * v }); }
+    this.jump = n >= 4 && r() < 0.5 ? this.dur * 0.52 : 0; // a certa altura o buraco pode saltar de sítio
+    for (const c of this.cs) c.safeIn = null, c.ai.react = 0.12 + 0.7 * (1 - c.p.skill) + Math.abs(gauss(r)) * 0.08;
+  }
   think(c, dt) {
-    const a = c.ai, s = c.p.skill, e = 1 - s, r = this.r, R = Math.hypot(c.x, c.z) || 0.1; let hit = false;
-    const T = this.tti(c.x, c.z); if (T > 0.42 && c.ground) a.arm = 0.36 + gauss(r) * (0.022 + 0.05 * e + 0.0007 * this.t);
-    if (T < a.arm && T > 0.02) hit = true;
-    const want = 3.1, lim = this.warn > 0 ? this.R - 2.2 : this.R - 1, goal = Math.min(want, lim), k = (goal - R) * 1.2, sp = Math.sin(this.t * 0.7 + c.id) * 0.22;
-    return { mx: clamp(c.x / R * k - c.z / R * sp, -1, 1), mz: clamp(c.z / R * k + c.x / R * sp, -1, 1), hit: hit && c.ground };
+    const a = c.ai, s = c.p.skill, e = 1 - s, r = this.r; a.th -= dt; if (a.th <= 0) { a.th = 0.3 + r() * 0.5; a.ox = gauss(r) * 0.25 * e; a.oz = gauss(r) * 0.25 * e; }
+    if (this.state !== 'show') return this.state === 'drop' ? a.last || NONE : { mx: -c.x * 0.12 + a.ox, mz: -c.z * 0.12 + a.oz };
+    if (this.dur - this.clock < a.react) return a.last = NONE; let b = null, bd = 1e9; for (const h of this.holes) { const rival = this.cs.some(o => o !== c && !o.out && Math.hypot(o.x - h.x, o.z - h.z) + 0.6 < Math.hypot(c.x - h.x, c.z - h.z)); const d = Math.hypot(h.x - c.x, h.z - c.z) + (rival && this.holes.length > 1 ? 2.5 * s : 0) - (a.goal === h ? 1 : 0); if (d < bd) { bd = d; b = h; } }
+    a.goal = b; const gx = b.x + b.vx * 0.2 * s + a.ox - c.x, gz = b.z + b.vz * 0.2 * s + a.oz - c.z; let hit = false;
+    if (c.cd <= 0) for (const o of this.cs) if (o !== c && !o.out) { const dx = o.x - c.x, dz = o.z - c.z; if (Math.hypot(dx, dz) < 1.55 && Math.abs(angle(Math.atan2(dx, -dz) - c.face)) < 0.8 && r() < (this.clock < 0.9 ? 0.1 : 0.03) * (0.5 + s)) hit = true; }
+    return a.last = { mx: clamp(gx * 2.2, -1, 1), mz: clamp(gz * 2.2, -1, 1), hit };
   }
   step(dt, inputs) {
-    this.t += dt; this.pa = this.a;
-    if (this.t > this.flip) { this.dir *= -1; this.flip = this.t + 8 + this.r() * 5; }
-    const goal = this.done || this.t < 1 ? 0 : this.dir * (1.45 + this.t * 0.056); this.w += clamp(goal - this.w, -5 * dt, 5 * dt); this.a += this.w * dt;
-    if (this.warn > 0) { this.warn -= dt; if (this.warn <= 0) this.R -= 1.3; } else if (this.drops.length && this.t > this.drops[0]) { this.drops.shift(); this.warn = 2; }
-    for (const c of this.cs) {
-      keep(c); if (c.gone) continue; const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE;
-      move(c, inp, dt, this.floor); const R = Math.hypot(c.x, c.z);
-      if (R < 0.85 + PHYS.r && c.y > -1) { const k = (0.85 + PHYS.r) / (R || 0.01); c.x *= k; c.z *= k; }
-      if (!this.done && c.y < 0.5 && c.y > -0.5 && R < this.arm + 0.3) { const off = Math.abs(-c.x * Math.sin(this.a) + c.z * Math.cos(this.a)); if (off < 0.45 && Math.abs(this.w) > 0.4) { const s = Math.sign(this.w), v = 8.5 + Math.abs(this.w); knock(c, -c.z / R * s * v + c.x / R * 3.5, 5, c.x / R * s * v + c.z / R * 3.5, 0.8); } }
-      if (!this.done && !c.out && c.y < -2) { c.out = true; this.fell.push(c.id); if (this.cs.length - this.fell.length <= this.q) { this.done = true; const live = this.cs.filter(c => !c.out); live.forEach(c => c.happy = true); this.ranking = live.map(c => c.id).concat(this.fell.slice().reverse()); } }
-      if (c.y < -40) c.gone = true;
-    }
+    this.t += dt; this.ph = this.h; this.clock -= dt; for (const h of this.holes) { h.px = h.x; h.pz = h.z; }
+    if (this.state === 'show') { for (const h of this.holes) { h.x += h.vx * dt; h.z += h.vz * dt; const d = Math.hypot(h.x, h.z); if (d > 6.2) { const nx = h.x / d, nz = h.z / d, k = 2 * (h.vx * nx + h.vz * nz); if (k > 0) { h.vx -= k * nx; h.vz -= k * nz; } } }
+      if (this.jump && this.clock < this.jump) { this.jump = 0; this.jumped = true; const h = this.holes[0], a = Math.atan2(-h.z, -h.x) + (this.r() - 0.5) * 1.6, d = 2.6 + this.r() * 1.2; h.x = h.px = h.x + Math.cos(a) * d; h.z = h.pz = h.z + Math.sin(a) * d; for (const c of this.cs) c.ai.react = this.dur - this.clock + 0.12 + 0.3 * (1 - c.p.skill); }
+      if (this.clock <= 0) { this.state = 'drop'; this.clock = 0.2; } }
+    else if (this.state === 'drop') { this.h = Math.max(0, this.clock / 0.2) ** 0.7; if (this.clock <= 0) this.slam(); }
+    else if (this.state === 'down') { if (this.clock <= 0) { this.state = 'rest'; this.clock = 1.5; } }
+    else { this.h = Math.min(1, this.h + dt * 1.3); if (this.clock <= 0 && !this.done) this.aim(); }
+    for (const c of this.cs) { keep(c); if (c.out) continue; const inp = this.done ? NONE : c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE; move(c, inp, dt, this.floor, 0, 0, false); if (inp.hit && c.cd <= 0 && c.stun <= 0 && !this.done && this.state !== 'down') shove(c, this.cs, 7);
+      const d = Math.hypot(c.x, c.z); if (d > this.R - 0.4) { c.x *= (this.R - 0.4) / d; c.z *= (this.R - 0.4) / d; }
+      if (this.h < 0.2 && c.safeIn) { const h = c.safeIn, dx = c.x - h.x, dz = c.z - h.z, q = Math.hypot(dx, dz); if (q > h.s) { c.x = h.x + dx / q * h.s; c.z = h.z + dz / q * h.s; } } }
     separate(this.cs);
   }
+  slam() {
+    this.h = 0; this.state = 'down'; this.clock = 0.75; this.hitFloor = true; const live = this.cs.filter(c => !c.out), gap = c => { let b = 1e9; for (const h of this.holes) { const d = Math.hypot(c.x - h.x, c.z - h.z) - h.s; if (d < b) { b = d; c.near = h; } } return b; };
+    live.forEach(c => { c.gap = gap(c); c.safeIn = c.gap <= 0.12 ? c.near : null; }); let dead = live.filter(c => !c.safeIn).sort((a, b) => b.gap - a.gap);
+    if (dead.length === live.length || live.length - dead.length < this.q) { const saved = live.slice().sort((a, b) => a.gap - b.gap).slice(0, this.q); saved.forEach(c => { c.safeIn = c.near; c.x = c.near.x; c.z = c.near.z; }); this.lucky = true; dead = dead.filter(c => !saved.includes(c)); } // se ninguém chega, salva-se quem ficou mais perto
+    for (const c of dead) { c.out = c.flat = true; this.fell.push(c.id); }
+    const left = this.cs.filter(c => !c.out); if (left.length <= this.q) { this.done = true; left.forEach(c => c.happy = true); this.ranking = left.map(c => c.id).concat(this.fell.slice().reverse()); }
+  }
 }
-G.ROUNDS = { race: Race, star: Star, bridge: Bridge, brake: Brake, final: Final };
+G.ROUNDS = { light: Light, star: Star, bomb: Bomb, brake: Brake, press: Press };
 }
