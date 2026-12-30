@@ -5,8 +5,11 @@ var G = globalThis.G || (globalThis.G = {});
 G.CFG = {
   players: 20,
   entry: 100,
-  passes: { light: 14, star: 9, bomb: 5, brake: 3, press: 1 },
-  order: ['light', 'star', 'bomb', 'brake', 'press'],
+  entrants: { race: 20, light: 20, kart: 14, star: 14, bomb: 9, brake: 5, press: 3 },
+  passes: { race: 14, light: 14, kart: 9, star: 9, bomb: 5, brake: 3, press: 1 },
+  // cada partida sorteia as duas primeiras provas: há sempre pelo menos uma corrida
+  starts: [['race', 'kart'], ['race', 'star'], ['light', 'kart']],
+  rest: ['bomb', 'brake', 'press'],
   vote: true,              // voto secreto antes da final
   betMax: 50,
   startCoins: 500,

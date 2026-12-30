@@ -55,9 +55,9 @@ def sfx():
     def put(k, x, p, amt=.12, h=ROOM[0]): S[k] = tail(norm(wet(tilt(x) if k != 'beat' else x, amt, h), p))
     # corpos moles: tudo abafado, sem agudos
     for i in range(6): f = 118 + 11 * i; put(f'step{i}', add((sweep(.09, f * 1.5, f * .75, 45) * env(.09, .003, 42), 0, 1), (flt(noise(.07), 250, 900 + 90 * i) * env(.07, .004, 60), .002, .32)), .5, .06)
-    for i in range(4): f = 150 - 14 * i; put(f'bump{i}', add((sweep(.16, f * 1.7, f * .7, 30) * env(.16, .004, 22), 0, 1), (flt(noise(.12), 200, 750) * env(.12, .006, 34), 0, .5), (sweep(.18, 260 + 25 * i, 170, 9) * (1 + .5 * np.sin(2 * np.pi * 26 * T(.18))) * env(.18, .012, 19), .02, .28)), .7)
-    for i in range(3): put(f'hit{i}', soft(add((sweep(.26, 230 - 20 * i, 58, 24) * env(.26, .002, 14), 0, 1.1), (flt(noise(.16), 160, 1700) * env(.16, .002, 30), 0, .75), (sweep(.3, 330 + 40 * i, 150, 7) * (1 + .6 * np.sin(2 * np.pi * (22 - 3 * i) * T(.3))) * env(.3, .015, 12), .03, .3)), 1.6), .9, .18)
-    for i in range(3): t = T(.24); put(f'shove{i}', add((svf(noise(.24), 380 + 900 * np.sin(np.pi * np.minimum(1, t / .2)), 1.1) * np.sin(np.pi * t / .24) ** 1.6, 0, .8), (sweep(.2, 210 + 25 * i, 105, 14) * env(.2, .012, 15), .04, .9)), .62, .08)
+    for i in range(4): f = 128 - 9 * i; put(f'bump{i}', add((sweep(.13, f * 1.35, f * .75, 30) * env(.13, .009, 26), 0, 1), (flt(noise(.1), 140, 420) * env(.1, .01, 40), 0, .3)), .42, .04)
+    for i in range(3): put(f'hit{i}', add((sweep(.2, 150 - 12 * i, 66, 20) * env(.2, .008, 17), 0, 1), (flt(noise(.14), 120, 460) * env(.14, .012, 28), 0, .35)), .5, .07)
+    for i in range(3): t = T(.22); put(f'shove{i}', add((flt(noise(.22), 160, 620 + 60 * i) * np.sin(np.pi * t / .22) ** 2, 0, .7), (sweep(.18, 140 + 12 * i, 88, 14) * env(.18, .02, 17), .03, .5)), .34, .04)
     for i in range(2): t = T(.42); put(f'dash{i}', add((svf(noise(.42), 300 + 1700 * np.exp(-((t - .1) / .13) ** 2), .9) * np.minimum(1, t / .05) * np.exp(-t * 7), 0, 1), (sweep(.3, 120, 240 + 30 * i, 6) * env(.3, .03, 11), 0, .3)), .62, .1)
     for i, f in enumerate((185, 220, 262, 311)): t = T(.55); w = np.exp(-t * 6); fr = f * (1 + .55 * np.exp(-t * 16)) * (1 + .13 * w * np.sin(2 * np.pi * (15 + 2 * i) * t)); put(f'boing{i}', add((flt(np.sin(2 * np.pi * np.cumsum(fr) / SR) + .22 * np.sin(4 * np.pi * np.cumsum(fr) / SR), None, 1600) * env(.55, .006, 8.5), 0, 1), (sweep(.1, 160, 70, 30) * env(.1, .002, 30), 0, .7)), .62, .12)
     t = T(.5); put('splat', add((sweep(.3, 170, 48, 18) * env(.3, .002, 11), 0, 1.2), (svf(noise(.4), 1500 * np.exp(-T(.4) * 7) + 260, 2.4) * env(.4, .004, 9) * (1 + .7 * np.sin(2 * np.pi * 31 * T(.4))), .01, 1.3), *[(sweep(.05, 700 - 60 * j, 1100, 40) * env(.05, .006, 60), .12 + .045 * j, .12) for j in range(4)]), .85, .16)
@@ -92,6 +92,10 @@ def sfx():
     put('unlock', add(*[(bell(m, 1.4, 3), .07 * j, .5) for j, m in enumerate((77, 81, 84, 88, 93))], (ep(65, 1.6, .5), 0, .35)), .6, .3, HALL[0])
     # rolamento do carrinho (ciclo)
     L = 2.0; x = noise(L + .5); r = flt(x, 50, 260) * 1.6 + flt(x, 260, 900) * .25; r = r + add((np.zeros(len(r)), 0, 0), *[(wood(120 + 25 * (j % 2), .1, 50), .25 * j, 1.0) for j in range(10)])[:len(r)]; N = n_(L); xf = n_(.4); body = r[:N].copy(); w = np.linspace(0, 1, xf); body[:xf] = body[:xf] * np.sqrt(w) + r[N:N + xf] * np.sqrt(1 - w); S['roll'] = np.concatenate([body[-n_(.1):], body, body[:n_(.1)]]); S['roll'] = norm(S['roll'], .6)
+    # corridas: motor de corda, pneus a derrapar, turbo
+    N = SR; t = np.arange(N) / SR; m = sum(g * np.sin(2 * np.pi * f * t + p) for f, g, p in ((84, 1, 0), (168, .55, .4), (252, .3, 1), (336, .16, 2), (42, .5, .3))) * (1 + .3 * np.sin(2 * np.pi * 21 * t)); m = np.tile(m, 2) + flt(np.tile(R.standard_normal(N), 2), 200, 700) * .22; m = m[N:]; S['motor'] = norm(np.concatenate([m[-n_(.1):], m, m[:n_(.1)]]), .5)
+    L = 1.2; x = noise(L + .3); r = flt(x, 260, 900) + .3 * svf(x, 720 + 60 * np.sin(2 * np.pi * 5 * T(L + .3)), 3.); N = n_(L); xf = n_(.25); b2 = r[:N].copy(); w = np.linspace(0, 1, xf); b2[:xf] = b2[:xf] * np.sqrt(w) + r[N:N + xf] * np.sqrt(1 - w); S['skid'] = norm(np.concatenate([b2[-n_(.1):], b2, b2[:n_(.1)]]), .4)
+    t = T(.7); put('turbo', add((svf(noise(.7), 260 + 1100 * np.minimum(1, t / .22), 1.) * np.minimum(1, t / .05) * np.exp(-t * 4.5), 0, 1), (sweep(.5, 95, 210, 5) * env(.5, .02, 6), 0, .7)), .6, .12)
     return S
 
 def mix(bars, bpm):

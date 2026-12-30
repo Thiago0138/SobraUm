@@ -4,11 +4,11 @@ const C = G.CFG;
 G.makeBots = (n, r) => { const names = G.shuffle(G.NAMES, r), b = C.botSkill; return Array.from({ length: n }, (_, i) => ({ id: i + 1, name: names[i], bot: true, skill: G.clamp(b.mean + G.gauss(r) * b.sd, b.min, b.max), pos: [] })); };
 G.Match = class {
   constructor(me, seed) {
-    this.r = G.rng(seed); this.players = [{ id: 0, name: 'Tu', bot: false, skill: 0.5, pos: [], ...me }, ...G.makeBots(C.players - 1, this.r)];
+    this.r = G.rng(seed); this.order = C.order || [...C.starts[Math.floor(this.r() * C.starts.length)], ...C.rest]; this.players = [{ id: 0, name: 'Tu', bot: false, skill: 0.5, pos: [], ...me }, ...G.makeBots(C.players - 1, this.r)];
     this.pot = C.players * C.entry; this.alive = this.players.map(p => p.id); this.places = {}; this.bets = []; this.i = 0; this.over = null; this.round = null;
   }
   p(id) { return this.players[id]; }
-  get kind() { return C.order[this.i]; }
+  get kind() { return this.order[this.i]; }
   start() { this.passes = C.passes[this.kind]; return this.round = new G.ROUNDS[this.kind](this.alive.map(i => this.p(i)), this.passes, this.r); }
   finish() {
     const rk = this.round.ranking, q = this.passes; rk.forEach((id, i) => this.p(id).pos.push(i + 1));
@@ -26,7 +26,7 @@ G.Match = class {
     this.bets.push({ by, on, stake, alive: this.alive.length }); return true;
   }
   estimate(on, stake) { const n = this.alive.length, all = this.bets.concat({ by: -1, on, stake, alive: n }); return G.settleBets(all, on).pay.find(p => p.by === -1).coins; }
-  needsVote() { return C.vote && this.i === C.order.length - 1 && !this.votes; }
+  needsVote() { return C.vote && this.i === this.order.length - 1 && !this.votes; }
   vote(mine) { // true = dividir. Basta um querer jogar para haver final.
     this.votes = {}; for (const id of this.alive) { const p = this.p(id); this.votes[id] = p.bot ? this.r() < 0.85 - 0.45 * p.skill : !!mine; }
     if (this.alive.every(id => this.votes[id])) { this.alive.forEach(id => this.places[id] = 1); this.settle(this.alive); return true; } return false;
