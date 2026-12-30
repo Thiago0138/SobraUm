@@ -3,27 +3,28 @@
 <head>
 <meta charset="utf-8">
 <title>Sobra Um</title>
-<meta name="claude:search" content="Jogo 3D de festa no browser: 20 bonecos de corda pagam entrada, passam por cinco provas de tensão (fugir do escuro, reflexos, bomba às costas, travar na borda, a prensa) e só um leva o jackpot de moedas fictícias. Joga-se com teclado ou toque contra 19 bots. Visual de teatro mecânico: latão, veludo vermelho e luz de palco. Também: battle royale de minijogos, party game.">
+<meta name="claude:search" content="Jogo 3D de festa no browser: 20 personagens de corpo mole (coelho, monstro, rã, pato, robô de corda, cogumelo, gato, geleia, dinossauro) pagam entrada, passam por cinco provas de tensão (fugir do escuro, reflexos, bomba às costas, travar na borda, a prensa) e só uma leva o jackpot de moedas fictícias. Teclado ou toque, contra 19 bots, com modo de teste para jogar cada prova em separado. Também: battle royale de minijogos, party game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b090d">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <canvas id="c" aria-label="Jogo"></canvas>
 <div id="hud" hidden>
-  <div class="tl"><b id="hName"></b><span id="hInfo"></span></div>
-  <div class="pot" title="Pote"><i class="coin"></i><b id="hPot"></b></div>
-  <div class="tr"><button id="bCam" class="sq" aria-label="Mudar câmara" title="Mudar câmara (C)"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM15 11l6-4v10l-6-4z"/></svg></button><button id="bMute" class="sq" aria-label="Som" title="Som (M)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9z"/><path class="on" d="M17 8c2 2 2 6 0 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <div class="tl"><b id="hName"></b><span id="hInfo"></span><div id="pips"></div></div>
+  <div class="tr"><span class="pot" id="hPotW"><i class="coin"></i><b id="hPot"></b></span><button id="bPause" class="ic" aria-label="Pausa" title="Pausa (Esc)"><svg viewBox="0 0 24 24"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg></button></div>
   <div id="chips"></div>
   <div id="say" role="status"></div>
   <div id="spec" hidden><span id="specT"></span><button id="bFast">Acelerar</button><button id="bSkip">Ver resultado já</button></div>
-  <div id="cord" hidden><b>Corda</b><span><i id="cordF"></i></span></div>
-  <div id="dash" hidden><span><i id="dashF"></i></span></div>
+  <div id="bars"><div id="cord" hidden><b>Energia</b><span><i id="cordF"></i></span></div><div id="dash" hidden><kbd>Espaço</kbd><em id="dashT"></em><span><i id="dashF"></i></span></div></div>
   <div id="joy" hidden><i></i></div>
   <button id="act" hidden></button>
+  <span id="fps" hidden></span>
 </div>
-<main id="ui"><section class="boot"><h1>Sobra Um</h1><p id="load">A dar corda aos bonecos…</p></section></main>
+<main id="ui"><section class="boot"><div class="logo">Sobra<br>Um</div><p id="load">A acordar as personagens…</p></section></main>
+<div id="over" hidden></div>
 <script src="vendor/three.bundle.js"></script>
 <script src="js/core.js"></script>
 <script src="js/rounds.js"></script>

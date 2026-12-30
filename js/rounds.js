@@ -229,7 +229,7 @@ class Press {
   slam() {
     this.h = 0; this.state = 'down'; this.clock = 0.75; this.hitFloor = true; const live = this.cs.filter(c => !c.out), gap = c => { let b = 1e9; for (const h of this.holes) { const d = Math.hypot(c.x - h.x, c.z - h.z) - h.s; if (d < b) { b = d; c.near = h; } } return b; };
     live.forEach(c => { c.gap = gap(c); c.safeIn = c.gap <= 0.12 ? c.near : null; }); let dead = live.filter(c => !c.safeIn).sort((a, b) => b.gap - a.gap);
-    if (dead.length === live.length || live.length - dead.length < this.q) { const saved = live.slice().sort((a, b) => a.gap - b.gap).slice(0, this.q); saved.forEach(c => { c.safeIn = c.near; c.x = c.near.x; c.z = c.near.z; }); this.lucky = true; dead = dead.filter(c => !saved.includes(c)); } // se ninguém chega, salva-se quem ficou mais perto
+    if (dead.length === live.length || live.length - dead.length < this.q) { const saved = live.slice().sort((a, b) => a.gap - b.gap).slice(0, this.q); saved.forEach(c => { c.safeIn = c.near; c.x = c.near.x; c.z = c.near.z; }); this.lucky = saved.length > 0; dead = dead.filter(c => !saved.includes(c)); } // se ninguém chega, salva-se quem ficou mais perto
     for (const c of dead) { c.out = c.flat = true; this.fell.push(c.id); }
     const left = this.cs.filter(c => !c.out); if (left.length <= this.q) { this.done = true; left.forEach(c => c.happy = true); this.ranking = left.map(c => c.id).concat(this.fell.slice().reverse()); }
   }
