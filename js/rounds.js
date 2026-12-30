@@ -337,66 +337,90 @@ if (!this.done && (this.fin.length >= this.q || this.cs.length - this.fell.lengt
 
 // 7. Corrida de carros --------------------------------------------------------
 // Aceleram sozinhos. Vira-se, trava-se e derrapa-se: quanto mais longa a derrapagem, maior o turbo.
+// No fim de cada volta saem os últimos, e quem vem com turbo faz rodopiar quem não vem.
+// pts: [x, z, altura]. open: troços sem parede. gap: salto [onde, metros]. Os números inteiros são os pontos da lista.
 const TRACKS = [
-  { pts: [[0, 22, 0], [0, 2, 0], [0, -20, 0], [7, -34, 0], [22, -38, 0.8], [32, -27, 2.4], [25, -13, 4.3], [8, -9, 5], [-10, -9, 5], [-26, -14, 4], [-40, -10, 2], [-44, 4, 0.4], [-33, 13, 0], [-24, 24, 0], [-26, 40, 0], [-13, 47, 0], [-2, 38, 0]], open: [[6, 9.4]], balls: [[2.1, 1.5], [13.3, 1.9]], pads: [[0.6, -2.2], [4.7, 0], [10.7, 1.5], [15.6, 2]] },
-  { pts: [[0, 22, 0], [0, 2, 0], [3, -18, 0], [16, -30, 0.6], [34, -28, 2.6], [40, -13, 4], [28, -3, 4], [18, 7, 3], [27, 19, 1.6], [42, 25, 0.5], [43, 41, 0], [28, 49, 0], [12, 44, 0], [3, 36, 0]], open: [[3.6, 7.2]], balls: [[1.5, 1.6], [9.5, 1.9]], pads: [[0.5, 2], [4.2, -1.5], [7.8, 1.5], [11.6, -2]] },
+  { name: 'Oito', pts: [[0, 40, 0], [0, 6, 0], [0, -32, 0], [12, -58, 0], [40, -68, 1.5], [62, -50, 4.8], [52, -24, 8], [20, -13, 10], [-14, -13, 10], [-46, -22, 8.2], [-72, -14, 4.5], [-80, 12, 1.2], [-62, 32, 0], [-52, 56, 0], [-54, 84, 0], [-28, 98, 0], [-4, 80, 0]], open: [[9.2, 10.4]], gap: [8.25, 9], balls: [[2.3, 1.2], [12.7, 1.5]], pads: [[0.7, -3.6], [4.9, 2], [7.5, 0], [11.6, 3], [15.7, -3]] },
+  { name: 'Caracol', pts: [[0, 44, 0], [0, 6, 0], [6, -34, 0], [32, -58, 1.4], [66, -54, 4.6], [82, -28, 7.4], [66, -4, 8], [38, 6, 7], [32, 30, 5], [54, 46, 2.6], [82, 56, 0.8], [86, 86, 0], [58, 102, 0], [24, 96, 0], [4, 76, 0]], open: [[3.7, 4.9]], gap: [6.5, 9], balls: [[1.7, 1.3], [10.3, 1.5]], pads: [[0.6, 3.4], [3.3, -2], [6.05, 0], [8.7, 2.5], [12.4, -3]] },
 ];
+const HW = 7.6;
 const makeTrack = (def, flip) => {
   const P = def.pts.map(p => [p[0] * flip, p[1], p[2]]), n = P.length, raw = [], cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   for (let i = 0; i < n; i++) for (let j = 0; j < 40; j++) { const q = [-1, 0, 1, 2].map(k => P[mod(i + k, n)]), t = j / 40; raw.push([0, 1, 2].map(k => cr(q[0][k], q[1][k], q[2][k], q[3][k], t)).concat(i + t)); }
   let L = 0; const cum = raw.map((p, i) => { const b = raw[(i + 1) % raw.length], l = L; L += Math.hypot(b[0] - p[0], b[1] - p[1]); return l; }), N = Math.round(L), S = []; let k = 0;
   for (let i = 0; i < N; i++) { const d = i * L / N; while (k < raw.length - 1 && cum[k + 1] <= d) k++; const a = raw[k], b = raw[(k + 1) % raw.length], t = (d - cum[k]) / (((k + 1 < raw.length ? cum[k + 1] : L) - cum[k]) || 1), m = a[3] + t / 40; S.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: Math.max(0, a[2] + (b[2] - a[2]) * t), m }); }
-  S.forEach((s, i) => { const a = S[mod(i - 1, N)], b = S[(i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z); s.tx = (b.x - a.x) / l; s.tz = (b.z - a.z) / l; s.nx = -s.tz; s.nz = s.tx; s.dy = (b.y - a.y) / l; s.h = Math.atan2(s.tx, -s.tz); s.open = def.open.some(o => s.m >= o[0] && s.m <= o[1]); });
-  S.forEach((s, i) => { s.k = angle(S[(i + 3) % N].h - S[mod(i - 3, N)].h) / 6; }); const idx = m => S.findIndex(s => s.m >= m); return { S, N, balls: def.balls.map(([m, w], i) => ({ i: idx(m), w, f: i * 2 })), pads: def.pads.map(([m, o]) => ({ i: idx(m), o: o * flip })) };
+  const idx = m => S.findIndex(s => s.m >= m), at = i => S[mod(i, N)], [gm, gl] = def.gap, g0 = idx(gm);
+  // rampa antes do salto: sobe 1,5 m em 10 m, e a pista recomeça um pouco mais abaixo
+  for (let i = 0; i <= 10; i++) at(g0 - 10 + i).y += 1.5 * (i / 10) ** 2; for (let i = 1; i < gl; i++) at(g0 + i).gap = true; for (let i = 0; i < 12; i++) at(g0 + gl + i).y -= 0.5 * (1 - i / 12) ** 2;
+  S.forEach((s, i) => { const a = at(i - 1), b = at(i + 1), l = Math.hypot(b.x - a.x, b.z - a.z); s.tx = (b.x - a.x) / l; s.tz = (b.z - a.z) / l; s.nx = -s.tz; s.nz = s.tx; s.dy = b.gap ? s.y - a.y : a.gap ? b.y - s.y : (b.y - a.y) / l; s.h = Math.atan2(s.tx, -s.tz); s.open = def.open.some(o => s.m >= o[0] && s.m <= o[1]); });
+  S.forEach((s, i) => { s.k = angle(at(i + 3).h - at(i - 3).h) / 6; });
+  // curvas inclinadas para dentro; planas na partida e no salto
+  const flat = i => clamp(Math.min(Math.abs(mod(i - g0 - gl / 2 + N / 2, N) - N / 2) / 14 - 1, Math.abs(mod(i + N / 2, N) - N / 2) / 12 - 1), 0, 1);
+  S.forEach((s, i) => { let b = 0; for (let j = -9; j <= 9; j++) b += at(i + j).k; s.b = -clamp(b / 19 * 3.4, -0.17, 0.17) * flat(i); });
+  return { S, N, name: def.name, gap: [g0, gl], balls: def.balls.map(([m, w], i) => ({ i: idx(m), w, f: i * 2 })), pads: def.pads.map(([m, o]) => ({ i: idx(m), o: o * flip })) };
 };
 const MADE = [], track = i => MADE[i] || (MADE[i] = Object.assign(makeTrack(TRACKS[i >> 1], i & 1 ? -1 : 1), { id: i }));
 class Kart {
   constructor(ps, q, r) {
-    this.kind = 'kart'; this.q = q; this.r = r; this.t = 0; this.done = false; this.fin = []; this.laps = 3; this.hw = 5; this.tr = track(r() * 4 | 0); const { S, N } = this.tr;
-    const o = G.shuffle(ps, r), h = o.findIndex(p => !p.bot), me = Math.min(o.length - 1, 7); if (h >= 0) [o[h], o[me]] = [o[me], o[h]];
-    this.cs = o.map((p, i) => { const row = Math.floor(i / 3), k = N - 5 - row * 3.4 | 0, s = S[k], l = (i % 3 - 1) * 2.8 + (row % 2 ? 0.7 : -0.7), c = body(p, s.x + s.nx * l, s.z + s.nz * l); c.sk = form(p, r); c.y = c.py = s.y; c.face = c.pf = s.h; c.i = k; c.d = k - N; c.v = 0; c.ch = 0; c.boost = 0; c.spin = 0; c.lap = 0; c.dr = 0; c.lat = l; c.ai = { lane: l * 0.7, th: r() * 0.5, go: Math.max(0.02, 0.3 - 0.2 * p.skill + gauss(r) * 0.06), e: 0 }; return c; });
+    this.kind = 'kart'; this.q = q; this.r = r; this.t = 0; this.done = false; this.fin = []; this.fell = []; this.laps = 3; this.hw = HW; this.tr = track(r() * 4 | 0); const { S, N } = this.tr, E = Math.max(0, ps.length - q), e = Math.round(E * 0.4); this.cuts = [e, e, E - 2 * e];
+    const o = G.shuffle(ps, r), h = o.findIndex(p => !p.bot), me = Math.min(o.length - 1, 8); if (h >= 0) [o[h], o[me]] = [o[me], o[h]];
+    this.cs = o.map((p, i) => { const row = Math.floor(i / 4), k = N - 6 - row * 4 - (i % 4), s = S[k], l = (i % 4 - 1.5) * 3.1, c = body(p, s.x + s.nx * l, s.z + s.nz * l); c.sk = form(p, r); c.y = c.py = s.y; c.face = c.pf = s.h; c.i = k; c.d = k - N; c.v = 0; c.ch = 0; c.boost = 0; c.spin = 0; c.lap = 0; c.dr = 0; c.lat = l; c.pitch = c.roll = 0; c.ai = { lane: l * 0.9, th: r() * 0.5, go: Math.max(0.02, 0.3 - 0.2 * p.skill + gauss(r) * 0.06), e: 0 }; return c; });
   }
   floor(x, z) { return 0; }
-  ballAt(b, t) { const s = this.tr.S[b.i], o = Math.sin(b.f + t * b.w) * 3.6; return { x: s.x + s.nx * o, z: s.z + s.nz * o, y: s.y, o, v: Math.cos(b.f + t * b.w) }; }
-  prog(c) { return c.fin ? 1e5 - c.fin : c.d; }
+  ballAt(b, t) { const s = this.tr.S[b.i], o = Math.sin(b.f + t * b.w) * (HW - 1.9); return { x: s.x + s.nx * o, z: s.z + s.nz * o, y: s.y + s.b * o, o, v: Math.cos(b.f + t * b.w) }; }
+  prog(c) { return c.fin ? 1e5 - c.fin : c.out ? -1e5 + this.fell.indexOf(c.id) : c.d; }
   pos(c) { const p = this.prog(c); return 1 + this.cs.reduce((n, o) => n + (this.prog(o) > p ? 1 : 0), 0); }
+  // até que lugar se passa esta volta
+  safe(c) { let n = this.cs.length; for (let i = 0; i <= Math.min(c.lap, 2); i++) n -= this.cuts[i]; return n; }
   think(c, dt) {
-    const a = c.ai, s = c.sk, e = 1 - s, r = this.r, { S, N } = this.tr; if (this.t < a.go) return { idle: true }; a.th -= dt;
-    if (a.th <= 0) { a.th = 0.5 + r() * 0.8; a.lane = clamp(a.lane * 0.6 + gauss(r) * 1.7, -3, 3); a.e = gauss(r) * 0.16 * e; const o = this.cs.find(o => o !== c && !o.out && G.mod(o.i - c.i, N) < 7 && Math.abs(o.lat - c.lat) < 1.4 && o.v < c.v - 1); if (o) a.lane = o.lat > 0 ? -2.4 : 2.4; }
-    let lane = a.lane; const n = S[G.mod(c.i + 9, N)], cut = clamp(n.k * 34, -1, 1) * (1.2 + 1.7 * s); lane += cut; for (const p of this.tr.pads) { const d = G.mod(p.i - c.i, N); if (d < 16 && r() < 0.6 + s) lane = p.o; } for (const b of this.tr.balls) { const d = G.mod(b.i - c.i, N); if (d < 15 && d > 0) { const bo = this.ballAt(b, this.t + d / 17 + a.e * 2).o; lane = bo > 0 ? -2.9 : 2.9; } }
-    lane = clamp(lane, -3.7, 3.7); const q = S[G.mod(c.i + Math.round(4 + c.v * 0.33), N)], tx = q.x + q.nx * lane - c.x, tz = q.z + q.nz * lane - c.z, err = angle(Math.atan2(tx, -tz) - c.face) + a.e, far = S[G.mod(c.i + 7, N)], sharp = Math.abs(far.k);
-    let hold = !!c.dr; if (!c.dr) { if (sharp > 0.055 && Math.abs(err) > 0.16 && a.dk !== Math.floor(c.d / 25)) { a.dk = Math.floor(c.d / 25); if (r() < 0.25 + 0.75 * s) hold = true; } } else if (Math.abs(far.k) < 0.03 && c.ch > 0.5 || Math.sign(err) !== c.dr && Math.abs(err) > 0.25) hold = false;
-    const slow = Math.abs(err) > 0.85 || c.v > 15 + 2.4 * s && r() < e * 0.5; return { mx: clamp(err * 2.8, -1, 1), mz: Math.abs(err) > 1.2 && c.v > 9 ? 1 : 0, lift: slow, hold };
+    const a = c.ai, s = c.sk, e = 1 - s, r = this.r, { S, N } = this.tr; if (this.t < a.go) return { idle: true }; a.th -= dt; const M = HW - 1.7;
+    if (a.th <= 0) { a.th = 0.5 + r() * 0.8; a.lane = clamp(a.lane * 0.7 + gauss(r) * 2.4, -M, M); a.e = gauss(r) * 0.15 * e; const o = this.cs.find(o => o !== c && !o.out && G.mod(o.i - c.i, N) < 9 && Math.abs(o.lat - c.lat) < 1.6 && o.v < c.v - 0.6); if (o) { const l = o.lat > 0 ? o.lat - 3.2 : o.lat + 3.2; a.lane = clamp(l, -M, M); a.th = 0.9; } }
+    let lane = a.lane; const n = S[G.mod(c.i + 13, N)], cut = clamp(n.k * 40, -1, 1) * (1.6 + 3 * s); lane += cut; for (const p of this.tr.pads) { const d = G.mod(p.i - c.i, N); if (d < 24 && Math.abs(p.o - c.lat) < 2 + 3 * s) lane = p.o; } for (const b of this.tr.balls) { const d = G.mod(b.i - c.i, N); if (d < 24 && d > 0) { const bo = this.ballAt(b, this.t + d / 21 + a.e * 2).o; lane = bo > 0 ? -4 : 4; } }
+    const jump = G.mod(this.tr.gap[0] - c.i, N) < 16; lane = clamp(lane, -M, M); if (jump) lane = clamp(lane, -4, 4);
+    const q = S[G.mod(c.i + Math.round(5 + c.v * 0.36), N)], tx = q.x + q.nx * lane - c.x, tz = q.z + q.nz * lane - c.z, err = angle(Math.atan2(tx, -tz) - c.face) + a.e, far = S[G.mod(c.i + 9, N)], sharp = Math.abs(far.k);
+    let hold = !!c.dr; if (!c.dr) { if (sharp > 0.036 && Math.abs(err) > 0.13 && !jump && a.dk !== Math.floor(c.d / 25)) { a.dk = Math.floor(c.d / 25); if (r() < 0.25 + 0.75 * s) hold = true; } } else if (jump || Math.abs(far.k) < 0.02 && c.ch > 0.5 || Math.sign(err) !== c.dr && Math.abs(err) > 0.22) hold = false;
+    const slow = Math.abs(err) > 0.85 || c.v > 18.6 + 2.6 * s && r() < e * 0.5; return { mx: clamp(err * 2.8, -1, 1), mz: Math.abs(err) > 1.2 && c.v > 9 ? 1 : 0, lift: slow, hold };
   }
   step(dt, inputs) {
-    this.t += dt; const { S, N } = this.tr, live = this.cs;
+    this.t += dt; const { S, N, gap } = this.tr, live = this.cs.filter(c => !c.out), W = this.hw;
+    for (const c of this.cs) if (c.out) { keep(c); const s = S[c.i]; c.v *= Math.exp(-dt * 1.6); c.vx = s.tx * c.v; c.vz = s.tz * c.v; c.boost = c.dr = 0; } // sem corda: o carro fica onde está
     for (const c of live) {
-      keep(c); c.stun = 0; c.bump = c.bump || 0; if (c.back > 0) { c.back -= dt; if (c.back <= 0) { const s = S[c.i]; c.x = s.x; c.z = s.z; c.y = s.y + 1.2; c.vx = c.vz = c.vy = 0; c.v = 0; c.face = s.h; c.dr = c.ch = 0; c.ground = false; c.fall = false; c.spin = 0; c.hold0 = false; keep(c); } continue; }
+      keep(c); c.stun = 0; c.bump = c.bump || 0;
+      if (c.back > 0) { c.back -= dt; if (c.back <= 0) { let i = c.i; const g = mod(i - gap[0] + 4, N); if (g < gap[1] + 8) i = mod(gap[0] + gap[1] + 4, N); c.d += mod(i - c.i, N); c.i = i; const s = S[i]; c.x = s.x; c.z = s.z; c.y = s.y + 1.2; c.vx = c.vz = c.vy = 0; c.v = 0; c.face = s.h; c.dr = c.ch = 0; c.ground = false; c.fall = false; c.spin = 0; c.safe = 1.2; keep(c); } continue; }
       const inp = this.done && !c.fin ? { idle: true } : c.fin || c.p.bot ? this.think(c, dt) : inputs[c.id] || NONE; this.drive(c, inp, dt);
       const s0 = c.i; let b = 1e9, bi = c.i; for (let j = -5; j <= 8; j++) { const k = mod(c.i + j, N), s = S[k], d = (s.x - c.x) ** 2 + (s.z - c.z) ** 2; if (d < b) { b = d; bi = k; } } c.i = bi; c.d += mod(bi - s0 + N / 2, N) - N / 2;
-      const s = S[c.i], lat = c.lat = (c.x - s.x) * s.nx + (c.z - s.z) * s.nz, along = (c.x - s.x) * s.tx + (c.z - s.z) * s.tz, fy = s.y + s.dy * along, W = this.hw;
-      if (!c.fall && Math.abs(lat) > W - 0.85 && !s.open) { const sg = Math.sign(lat), o = Math.abs(lat) - (W - 0.85); c.x -= s.nx * sg * o; c.z -= s.nz * sg * o; const vn = (c.vx * s.nx + c.vz * s.nz) * sg; if (vn > 0) { c.vx -= s.nx * sg * vn * 1.35; c.vz -= s.nz * sg * vn * 1.35; if (vn > 3) { c.bump = Math.max(c.bump, vn); c.vx *= 0.86; c.vz *= 0.86; c.wall = vn; } } }
-      if (s.open && Math.abs(lat) > W + 0.1) c.fall = true;
-      if (c.fall) { c.ground = false; c.vy -= 24 * dt; c.y += c.vy * dt; if (c.y < s.y - 9) { c.back = 0.45; c.falls = (c.falls || 0) + 1; } continue; }
-      c.vy -= 24 * dt; c.y += c.vy * dt; if (c.y <= fy + (c.ground ? 0.2 : 0)) { c.y = fy; c.vy = 0; c.ground = true; } else c.ground = false; c.pitch = s.dy * (c.face != null ? Math.cos(angle(c.face - s.h)) : 1);
-      for (const p of this.tr.pads) if (c.ground && Math.abs(mod(c.i - p.i + N / 2, N) - N / 2) < 2 && Math.abs(lat - p.o) < 1.5 && c.boost < 0.75) { c.boost = 0.9; c.fresh = true; }
-      if (c.spin <= 0 && c.safe <= 0) for (const q of this.tr.balls) { const o = this.ballAt(q, this.t); if (Math.hypot(c.x - o.x, c.z - o.z) < 1.75 && Math.abs(c.y - o.y) < 2) { c.spin = 0.9; c.safe = 2; c.hurt = true; c.vx = c.vx * 0.3 + s.nx * o.v * 5; c.vz = c.vz * 0.3 + s.nz * o.v * 5; c.dr = c.ch = c.boost = 0; } }
+      const s = S[c.i], lat = c.lat = (c.x - s.x) * s.nx + (c.z - s.z) * s.nz, along = (c.x - s.x) * s.tx + (c.z - s.z) * s.tz, fy = s.y + s.dy * along + s.b * lat, dh = angle(c.face - s.h), ch = Math.cos(dh), sh = Math.sin(dh);
+      if (!c.fall && Math.abs(lat) > W - 0.95 && !s.open) { const sg = Math.sign(lat), o = Math.abs(lat) - (W - 0.95); c.x -= s.nx * sg * o; c.z -= s.nz * sg * o; const vn = (c.vx * s.nx + c.vz * s.nz) * sg; if (vn > 0) { c.vx -= s.nx * sg * vn * 1.3; c.vz -= s.nz * sg * vn * 1.3; if (vn > 3) { c.bump = Math.max(c.bump, vn * 0.6); c.vx *= 0.87; c.vz *= 0.87; c.wall = vn; } } }
+      if (s.open && Math.abs(lat) > W + 0.2 || s.gap && c.y < fy - 2.2 || !s.gap && !c.ground && c.y < fy - 1.3) c.fall = true;
+      if (c.fall) { c.ground = false; c.vy -= 24 * dt; c.y += c.vy * dt; if (c.y < s.y - 10) { c.back = 0.45; c.falls = (c.falls || 0) + 1; } continue; }
+      c.vy -= 24 * dt; c.y += c.vy * dt;
+      if (!s.gap && c.y <= fy + (c.ground ? 0.25 : 0)) { if (!c.ground && c.vy < -3.5) { c.land = 0.2; c.landed = -c.vy; } c.y = fy; c.vy = (s.dy * ch + s.b * sh) * c.v; c.ground = true; } else c.ground = false;
+      const kp = Math.min(1, dt * (c.ground ? 16 : 3)); c.pitch += ((c.ground ? s.dy * ch + s.b * sh : clamp(c.vy * 0.03, -0.3, 0.2)) - c.pitch) * kp; c.roll += ((c.ground ? s.b * ch - s.dy * sh : 0) - c.roll) * kp;
+      for (const p of this.tr.pads) if (c.ground && Math.abs(mod(c.i - p.i + N / 2, N) - N / 2) < 2.5 && Math.abs(lat - p.o) < 1.9 && c.boost < 0.75) { c.boost = 0.95; c.fresh = true; }
+      if (c.spin <= 0 && c.safe <= 0) for (const q of this.tr.balls) { const o = this.ballAt(q, this.t); if (Math.hypot(c.x - o.x, c.z - o.z) < 2.3 && Math.abs(c.y - o.y) < 2.4) { c.spin = 0.9; c.safe = 2; c.hurt = true; c.vx = c.vx * 0.3 + s.nx * o.v * 6; c.vz = c.vz * 0.3 + s.nz * o.v * 6; c.dr = c.ch = c.boost = 0; } }
       const lap = Math.floor(c.d / N); if (lap > c.lap) { c.lap = lap; c.lapped = true; if (lap >= this.laps && !c.fin) { this.fin.push(c.id); c.fin = this.fin.length; c.time = this.t; c.happy = true; } }
     }
-    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { const a = live[i], b = live[j]; if (a.fall || b.fall || a.back > 0 || b.back > 0 || Math.abs(a.y - b.y) > 1.5) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01, D = 1.75; if (d >= D) continue; const nx = dx / d, nz = dz / d, o = (D - d) / 2, u = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; a.x -= nx * o; a.z -= nz * o; b.x += nx * o; b.z += nz * o; if (u > 0) { const k = u * 0.75; a.vx -= nx * k; a.vz -= nz * k; b.vx += nx * k; b.vz += nz * k; if (u > 2) { a.bump = Math.max(a.bump, u); b.bump = Math.max(b.bump, u); } } }
-    if (!this.done && (this.fin.length >= this.q || this.t > 120)) { this.done = true; this.ranking = this.fin.concat(live.filter(c => !c.fin).sort((a, b) => b.d - a.d).map(c => c.id)); this.ranking.forEach((id, i) => { const c = live.find(c => c.id === id); c.happy = i < this.q; }); }
+    // corte: quando passam os que têm lugar, os que faltam ficam sem corda
+    if (!this.done) for (let l = 1; l < this.laps; l++) if (this.cuts[l - 1] && this.cutAt !== l && !(this.cutAt > l)) { const ok = live.filter(c => c.lap >= l || c.fin).length; if (ok >= live.length - this.cuts[l - 1]) { this.cutAt = l; const rest = live.filter(c => c.lap < l && !c.fin).sort((a, b) => a.d - b.d); this.cutN = rest.length; for (const c of rest) { c.out = c.cut = true; this.fell.push(c.id); } } break; }
+    // carros: cada um são dois círculos, à frente e atrás, para não se atravessarem
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+      const a = live[i], b = live[j]; if (a.out || b.out || a.fall || b.fall || a.back > 0 || b.back > 0 || Math.abs(a.y - b.y) > 1.5 || Math.hypot(a.x - b.x, a.z - b.z) > 3.4) continue; const D = 1.78; let m = D, nx = 0, nz = 0; const af = [Math.sin(a.face), -Math.cos(a.face)], bf = [Math.sin(b.face), -Math.cos(b.face)];
+      for (const p of [-0.72, 0.72]) for (const q of [-0.72, 0.72]) { const dx = b.x + bf[0] * q - a.x - af[0] * p, dz = b.z + bf[1] * q - a.z - af[1] * p, d = Math.hypot(dx, dz) || 0.01; if (d < m) { m = d; nx = dx / d; nz = dz / d; } } if (m >= D) continue;
+      const o = (D - m) / 2, u = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; a.x -= nx * o; a.z -= nz * o; b.x += nx * o; b.z += nz * o; if (u <= 0) continue; const k = u * 0.72; a.vx -= nx * k; a.vz -= nz * k; b.vx += nx * k; b.vz += nz * k; if (u > 2) { a.bump = Math.max(a.bump, u * 0.7); b.bump = Math.max(b.bump, u * 0.7); }
+      const A = a.boost > 0, B = b.boost > 0; if (A !== B && u > 2.5) { const w = A ? a : b, l = A ? b : a, g = A ? 1 : -1; if (l.safe <= 0 && l.spin <= 0) { l.spin = 0.55; l.safe = 2; l.hurt = true; l.dr = l.ch = 0; l.vx += nx * g * 4; l.vz += nz * g * 4; l.by = w.id; w.ram = l.id; } }
+    }
+    if (!this.done && (this.fin.length >= this.q || this.t > 150)) { this.done = true; this.ranking = this.fin.concat(live.filter(c => !c.fin && !c.out).sort((a, b) => b.d - a.d).map(c => c.id), this.fell.slice().reverse()); this.ranking.forEach((id, i) => { const c = this.cs.find(c => c.id === id); c.happy = i < this.q; }); }
   }
   drive(c, inp, dt) {
     c.boost = Math.max(0, c.boost - dt); c.spin = Math.max(0, c.spin - dt); c.safe = Math.max(0, c.safe - dt); c.land = Math.max(0, c.land - dt); const st = c.spin > 0 ? 0 : clamp(inp.mx || 0, -1, 1), fx = Math.sin(c.face), fz = -Math.cos(c.face); let u = c.vx * fx + c.vz * fz, l = -c.vx * fz + c.vz * fx; c.st = (c.st || 0) + (st - (c.st || 0)) * Math.min(1, dt * 9);
-    if (inp.hold && !c.dr && Math.abs(st) > 0.25 && u > 7 && c.ground && c.spin <= 0) { c.dr = Math.sign(st); c.ch = 0; c.drifted = true; }
-    if (c.dr && (!inp.hold || u < 5 || c.spin > 0)) { if (c.ch > 0.45 && c.spin <= 0) { c.boost = Math.max(c.boost, c.ch > 1.15 ? 1.5 : 0.7); c.turbo = c.ch > 1.15 ? 2 : 1; } c.dr = 0; c.ch = 0; }
-    if (c.dr) c.ch = Math.min(1.6, c.ch + dt * (0.75 + 0.35 * st * c.dr));
-    let rate = c.dr ? c.dr * 1.62 + st * 0.95 : st * 1.42; rate *= clamp(u / 8, -1, 1); c.face += rate * dt * (c.ground ? 1 : 0.4); c.yaw = rate;
-    let near = false; for (const o of this.cs) if (o !== c && !o.fall) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, s = Math.abs(-dx * fz + dz * fx); if (f > 1.8 && f < 8.5 && s < 1.15) { near = true; break; } } c.draft = clamp((c.draft || 0) + (near && u > 10 ? dt * 1.2 : -dt * 1.6), 0, 1);
-    const idle = inp.idle || c.spin > 0, brake = (inp.mz || 0) > 0.5, vm = idle ? 0 : brake ? (u > 1 ? 0 : -4) : 17.5 * (inp.lift ? 0.9 : 1) + (c.boost > 0 ? 6.5 : 0) + c.draft * 1.8 - (c.dr ? 1 : 0) - Math.abs(st) * 0.5, acc = brake ? 26 : idle ? 9 : u > vm ? 9 : c.boost > 0 ? 30 : u < 9 ? 15 : 9;
+    if (inp.hold && !c.dr && Math.abs(st) > 0.25 && u > 8 && c.ground && c.spin <= 0) { c.dr = Math.sign(st); c.ch = 0; c.drifted = true; }
+    if (c.dr && (!inp.hold || u < 6 || c.spin > 0)) { if (c.ch > 0.45 && c.spin <= 0) { c.boost = Math.max(c.boost, c.ch > 1.15 ? 1.5 : 0.7); c.turbo = c.ch > 1.15 ? 2 : 1; } c.dr = 0; c.ch = 0; }
+    if (c.dr && c.ground) c.ch = Math.min(1.6, c.ch + dt * (0.75 + 0.35 * st * c.dr));
+    let rate = c.dr ? c.dr * 1.5 + st * 0.9 : st * 1.42; rate *= clamp(u / 9, -1, 1); c.face += rate * dt * (c.ground ? 1 : 0.4); c.yaw = rate;
+    let near = false; for (const o of this.cs) if (o !== c && !o.fall && !o.out) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, s = Math.abs(-dx * fz + dz * fx); if (f > 1.8 && f < 12 && s < 1.4) { near = true; break; } } c.draft = clamp((c.draft || 0) + (near && u > 12 ? dt * 1.2 : -dt * 1.1), 0, 1);
+    const idle = inp.idle || c.spin > 0, brake = (inp.mz || 0) > 0.5, vm = idle ? 0 : brake ? (u > 1 ? 0 : -4) : 21 * (inp.lift ? 0.9 : 1) + (c.boost > 0 ? 7 : 0) + c.draft * 2.6 - (c.dr ? 1.2 : 0) - Math.abs(st) * 0.5, acc = brake ? 28 : idle ? 10 : u > vm ? 9 : c.boost > 0 ? 32 : u < 11 ? 17 : 9;
     if (c.ground) { u += clamp(vm - u, -acc * dt, acc * dt); l *= Math.exp(-dt * (c.dr ? 2.4 : c.spin > 0 ? 2 : 9)); }
-    const nx = Math.sin(c.face), nz = -Math.cos(c.face); // a velocidade lateral vem de a frente ter virado e o corpo não
-    const vx = fx * u - fz * l, vz = fz * u + fx * l; c.vx = vx; c.vz = vz; c.v = Math.hypot(vx, vz); c.x += vx * dt; c.z += vz * dt; c.nx = nx; c.nz = nz;
+    const vx = fx * u - fz * l, vz = fz * u + fx * l; c.vx = vx; c.vz = vz; c.v = Math.hypot(vx, vz); c.x += vx * dt; c.z += vz * dt; // a velocidade lateral vem de a frente ter virado e o corpo não
   }
 }
 G.ROUNDS = { race: Race, kart: Kart, light: Light, star: Star, bomb: Bomb, brake: Brake, press: Press };

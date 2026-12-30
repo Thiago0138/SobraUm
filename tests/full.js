@@ -7,8 +7,8 @@ const t0=Date.now();let done=false;while(Date.now()-t0<(+process.env.MAX||140000
  if(s.ids.includes('ag')){await p.waitForTimeout(900);await once('end');done=true;break}
  if(s.ids.includes('vd')){await once('vote');await p.click(process.env.SPLIT?'#vd':'#vp')}
  else if(s.ids.includes('yes')||s.ids.includes('no')){const b=s.ids.find(i=>/^b\d/.test(i));if(b){await p.click('#'+b);await once('bet');await p.click('#yes')}else await p.click('#no')}
- else if(s.ids.includes('nx')){await once('after-'+s.k);await p.click('#nx',{timeout:1500}).catch(()=>{})}
- else if(s.ids.includes('ok')){await once(/Voto|divid|final/i.test(s.h)&&s.h!=='A prensa'?'voted':'intro-'+s.k);await p.click('#ok',{timeout:1500}).catch(()=>{})}
+ else if(s.ids.includes('nx')){await once('after-'+s.k);await p.click('#nx',{timeout:6000}).catch(()=>{})}
+ else if(s.ids.includes('ok')){await once(/Voto|divid|final/i.test(s.h)&&s.h!=='A prensa'?'voted':'intro-'+s.k);await p.click('#ok',{timeout:6000}).catch(()=>{})}
  else if(s.mode==='play'&&s.t>({race:9,kart:9,light:20,star:3,bomb:13,brake:3,press:9}[s.k])){await once('play-'+s.k)}
  await p.waitForTimeout(120)}
 console.log(name,done?'FIM':'NÃO ACABOU',await p.evaluate(()=>{const{m,W}=G.debug.state();return JSON.stringify({W,places0:m&&m.places[0],over:m&&m.over&&{w:m.over.winners,split:m.over.split,c:m.coinsFor(0),b:m.bets.find(b=>b.by===0)},of:document.documentElement.scrollWidth-innerWidth})}),'antes',c0,g.errs);await g.close()})().catch(e=>{console.log(name,e);process.exit(1)});

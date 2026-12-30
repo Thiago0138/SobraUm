@@ -6,6 +6,7 @@ Abrir `index.html` por um servidor local (ex.: `npx serve`). Sem passo de compil
 - `img/retratos.webp`: retratos dos Sobras. Se mudares cores, peles ou chapéus, corre `node tools/portraits.js`.
 - No arranque, `warm()` em `js/main.js` compila tudo atrás da barra. Todos os cenários têm o mesmo número de luzes e nada muda esse número a meio: é isso que evita paragens.
 - Cada partida tem 5 provas: as duas primeiras são sorteadas em `G.CFG.starts` (há sempre pelo menos uma corrida) e as três últimas são fixas.
+- Na corrida de carros saem os últimos no fim de cada volta (`cuts`, em `Kart`). As pistas são listas de pontos em `TRACKS` (js/rounds.js); o cenário à volta é feito por `kartWorld` (js/view.js) e adapta-se sozinho.
 - `tools/audio.py`: faz todos os sons e a música por síntese e grava `audio/sfx.js` e `audio/music.js` (precisa de numpy, scipy e ffmpeg). Só é preciso correr se quiseres mudar um som.
 - Modo de teste: no menu, "Testar provas". Joga cada prova em separado, sozinho ou com bots, com qualquer aspeto, sem gastar moedas.
 - `node tests/sim.js 200 0.5`: simula 200 partidas com um jogador de nível 0,5 e confere que nenhuma moeda aparece ou desaparece nos potes.

@@ -19,7 +19,7 @@ const bake = (f, k) => {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, dx = (H[y * N + (x + 1) % N] - H[y * N + (x + N - 1) % N]) * k, dy = (H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]) * k, l = 1 / Math.hypot(dx, dy, 1); M[i * 4] = (-dx * l * 0.5 + 0.5) * 255; M[i * 4 + 1] = (-dy * l * 0.5 + 0.5) * 255; M[i * 4 + 2] = (l * 0.5 + 0.5) * 255; M[i * 4 + 3] = 255; }
   return { map: tex(A, true), roughnessMap: tex(R), normalMap: tex(M) };
 };
-const n1 = noise(5), n2 = noise(9), cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), st = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+X.noise = noise; const n1 = noise(5), n2 = noise(9), cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), st = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 const lazy = (o, k, f) => Object.defineProperty(o, k, { configurable: true, get() { const v = f(); Object.defineProperty(o, k, { value: v }); return v; } });
 X.tex = {};
 lazy(X.tex, 'wood', () => bake((u, v) => { // tábuas de palco enceradas
@@ -33,6 +33,8 @@ lazy(X.tex, 'steel', () => bake((u, v) => { // aço escovado em círculo não; e
   const br = n2(u * 0.03, v, 256, 1), g = n1(u, v, 4, 5), sc = st(0.7, 0.74, n1((u + v * 0.3) % 1, v * 0.1, 128, 1)), k = 0.5 + 0.12 * g + 0.06 * br + sc * 0.08; return [br * 0.12 + g * 0.1 - sc * 0.1, k, k, k * 1.03, cl(0.22 + 0.3 * g + 0.1 * br)]; }, 3));
 lazy(X.tex, 'paint', () => bake((u, v) => { // tinta lacada: ondulação leve, marcas de uso
   const g = n1(u, v, 6, 5), f = n2(u, v, 64, 2), sc = st(0.735, 0.76, n1((u + v) % 1, (v * 0.25) % 1, 64, 2)), k = 0.9 + 0.1 * g - sc * 0.15; return [g * 0.25 + f * 0.05 - sc * 0.25, k, k, k, cl(0.72 + 0.4 * (g - 0.5) + sc * 0.4)]; }, 1.6));
+lazy(X.tex, 'asphalt', () => bake((u, v) => { // asfalto: pedrinhas, remendos e zonas mais lisas
+  const st1 = n2(u, v, 128, 1), st2 = n1(u, v, 64, 2), g = n1(u, v, 3, 5), sm = st(0.5, 0.72, n2(u, v, 4, 4)), cr = st(0.012, 0.0, Math.abs(n1(u, v, 6, 4) - 0.5)) * st(0.5, 0.6, g), k = 0.2 + 0.1 * (st1 - 0.5) + 0.1 * (st2 - 0.5) + 0.09 * (g - 0.5) - sm * 0.02 - cr * 0.07; return [st1 * 0.5 * (1 - sm * 0.6) + st2 * 0.3 - cr * 0.5, cl(k * 1.02), cl(k), cl(k * 1.02), cl(0.82 - sm * 0.3 + 0.12 * (st2 - 0.5))]; }, 1.6));
 lazy(X.tex, 'cloth', () => bake((u, v) => { const g = n1(u, v, 8, 4), w = 0.5 + 0.25 * Math.sin(u * 6.2832 * 128) + 0.25 * Math.sin(v * 6.2832 * 128), k = 0.75 + 0.35 * g; return [w * 0.3 + g * 0.3, k, k, k, 0.9]; }, 2));
 
 // ---- Um só material para quase tudo: cor, rugosidade, metal e luz própria vão em cada vértice ----
